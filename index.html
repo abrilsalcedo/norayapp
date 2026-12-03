@@ -1,0 +1,2320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Noray — amarrar la memoria</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add("js");</script>
+<style>
+:root{
+  --casco-900:#162e48;  --casco-800:#2b3b48;
+  --agua-600:#4e6e83;   --agua-400:#789bb1;
+  --agua-200:#b9c9d6;   --agua-100:#cad8e3;
+  --niebla-200:#d9d9d9; --niebla-50:#e5e8e1;
+  --hierro-500:#8e8e8e; --hierro-800:#534f50;
+  --boya-500:#f87a48;
+
+  --mono:"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ease-out:cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-draw:cubic-bezier(0.37, 0, 0.14, 1);
+
+  --ab:1440;
+  --u:calc(100vw / var(--ab));
+
+  --superficie:var(--niebla-50);
+  --tinta:var(--casco-900);
+  --tinta-suave:var(--hierro-800);
+  --borde:var(--agua-600);
+  --acento:var(--boya-500);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{background:var(--superficie);color:var(--tinta);font-family:var(--mono);font-weight:400;overflow-x:hidden}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+
+/* escala: tokens, con display subido porque el pliego mide 1440 */
+.display     {font-size:calc(176*var(--u));line-height:.88;font-weight:500;letter-spacing:-0.03em}
+.titulo-1    {font-size:calc(32*var(--u));line-height:1.1;font-weight:500;letter-spacing:-0.01em}
+.titulo-2    {font-size:calc(24*var(--u));line-height:1.2;font-weight:500}
+.subtitulo   {font-size:calc(18*var(--u));line-height:1.4;font-weight:400}
+.cuerpo      {font-size:calc(15*var(--u));line-height:1.6;font-weight:400}
+.cuerpo-chico{font-size:calc(13*var(--u));line-height:1.5;font-weight:400}
+.etiqueta    {font-size:calc(12*var(--u));line-height:1.3;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+.dato        {font-size:calc(13*var(--u));line-height:1.4;font-weight:300}
+.cifra       {font-size:calc(150*var(--u));line-height:.8;font-weight:300;letter-spacing:-0.04em}
+.suave{color:var(--tinta-suave)} .acento{color:var(--acento)}
+
+
+/* ════════ pliegos ════════ */
+.pliego{position:relative;overflow:hidden;background:var(--superficie);color:var(--tinta)}
+.pliego > *{position:absolute}
+
+.contours{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.contours path{fill:none;vector-effect:non-scaling-stroke}
+
+/* campos de color que NO ocupan todo el pliego: el bloque deja de mandar */
+.campo-color{z-index:0}
+
+.regla{height:calc(6.5*var(--u));background:currentColor;z-index:2}
+.regla.fina{height:1px;opacity:.3}
+
+/* nudos: la pieza de mayor jerarquía, a sangre */
+.nudo{z-index:1;pointer-events:none;overflow:visible}
+.nudo svg{width:100%;height:100%;overflow:visible;display:block}
+.nudo svg path{fill:none;stroke:currentColor;stroke-width:1;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.js .nudo svg path{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 2000ms var(--ease-draw)}
+.js .nudo.drawn svg path{stroke-dashoffset:0}
+
+.marca{overflow:visible;z-index:3}
+.marca path{fill:currentColor}
+/* la marca en contorno: el trazo del pincel dibujado como línea */
+.marca.contorno path{
+  fill:none;stroke:currentColor;stroke-width:2.1;
+  vector-effect:non-scaling-stroke;stroke-linejoin:round;
+}
+
+/* ---------- portada: campo ASCII + marca, nada más ---------- */
+#portada{background:var(--niebla-50)}
+#ascii{position:absolute;inset:0;width:100%;height:100%;z-index:1;display:block;
+  -webkit-mask-image:linear-gradient(to bottom, #000 82%, rgba(0,0,0,.55) 93%, transparent 100%);
+          mask-image:linear-gradient(to bottom, #000 82%, rgba(0,0,0,.55) 93%, transparent 100%)}
+#marca-noray{
+  position:absolute;z-index:2;left:7.4%;width:53%;top:50%;
+  transform:translateY(-48%);height:auto;display:block;pointer-events:none;
+  opacity:0;transition:opacity 900ms var(--ease-out) 240ms;
+}
+#marca-noray.vista{opacity:1}
+.js #marca-noray.rise{transform:translateY(-48%)}
+
+#direccion{
+  position:absolute;z-index:3;left:82.18%;width:14.05%;
+  top:calc(48.6*var(--u));height:auto;display:block;pointer-events:none;
+}
+
+/* ---------- cursor propio: marca de registro ---------- */
+#cursor{
+  position:fixed;z-index:100;left:0;top:0;width:0;height:0;
+  pointer-events:none;will-change:transform;
+}
+#cursor i{
+  position:absolute;display:block;
+  left:calc(-3*var(--u));top:calc(-3*var(--u));
+  width:calc(6*var(--u));height:calc(6*var(--u));
+  border-radius:50%;background:var(--casco-800);
+}
+@media (hover: hover) and (pointer: fine){
+  html.js body, html.js a, html.js button, html.js input{cursor:none}
+}
+@media (hover: none), (pointer: coarse){ #cursor{display:none} }
+
+/* anotación de cuaderno: rótulo rotado con línea de guía */
+.nota{z-index:5;font-size:calc(11*var(--u));font-weight:300;letter-spacing:.05em;line-height:1.35;opacity:.72}
+.nota::before{
+  content:"";position:absolute;left:calc(-34*var(--u));top:calc(6*var(--u));
+  width:calc(28*var(--u));height:1px;background:currentColor;opacity:.6;
+}
+.nota.der::before{left:auto;right:calc(-34*var(--u))}
+
+.js .rise{opacity:0;transform:translateY(calc(16*var(--u)));
+  transition:opacity 680ms var(--ease-out), transform 680ms var(--ease-out)}
+.js .rise.vista{opacity:1;transform:none}
+
+/* cabecera */
+/* ---------- menú de tres líneas ---------- */
+#menu{
+  position:fixed;z-index:60;left:calc(48*var(--u));top:calc(40*var(--u));
+  background:none;border:0;padding:0;margin:0;cursor:pointer;line-height:0;
+}
+#menu img{width:calc(52*var(--u));height:auto;display:block;
+  transform-origin:50% 50%;
+  transition:opacity 260ms var(--ease-out), transform 460ms var(--ease-out)}
+#menu:hover img{opacity:.6}
+/* el menú vive en la primera hoja: al bajar se va */
+#menu, #menu-nav{transition:opacity 300ms var(--ease-out), transform 300ms var(--ease-out)}
+html.sin-menu #menu, html.sin-menu #menu-nav{
+  opacity:0;pointer-events:none;transform:translateY(calc(-14*var(--u)));
+}
+
+/* abierto: las tres líneas giran y se ponen de costado */
+#menu[aria-expanded="true"] img{transform:rotate(90deg)}
+
+/* las solapas arrancan en el MISMO borde izquierdo que el ícono */
+#menu-nav{
+  position:fixed;z-index:59;left:0;top:0;width:100%;height:0;
+  margin:0;padding:0;
+}
+/* las solapas salen hacia el costado, no hacia abajo
+   (posiciones medidas sobre el frame de referencia) */
+#menu-nav a{
+  position:absolute;top:calc(41*var(--u));white-space:nowrap;
+  margin:0;padding:0;text-align:left;
+  color:var(--casco-800);text-decoration:none;
+  font-size:calc(16.5*var(--u));letter-spacing:.08em;text-transform:uppercase;font-weight:500;
+  opacity:0;visibility:hidden;
+  transform:translateX(calc(-30*var(--u)));
+  transition:opacity 240ms var(--ease-out), transform 420ms var(--ease-out), visibility 0s linear 420ms;
+}
+#menu-nav a:nth-child(1){left:calc(232*var(--u))}
+#menu-nav a:nth-child(2){left:calc(409*var(--u))}
+#menu-nav a:nth-child(3){left:calc(625*var(--u))}
+#menu-nav a:hover{color:var(--boya-500)}
+#menu-nav.abierto a{
+  opacity:1;visibility:visible;transform:none;
+  transition:opacity 240ms var(--ease-out), transform 520ms var(--ease-out), visibility 0s;
+}
+
+/* ---------- "lo que nos une, permanece." ---------- */
+#que-es .sondeo2{
+  position:absolute;z-index:0;top:0;right:0;
+  width:73%;aspect-ratio:2485 / 1865;height:auto;display:block;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.55) 7%, #000 17%);
+          mask-image:linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.55) 7%, #000 17%);
+}
+#que-es .frase{position:absolute;z-index:2;height:auto;display:block;pointer-events:none}
+/* cada frase aparece cuando el scroll llega a ella */
+.js #que-es .frase{opacity:0;transition:opacity 120ms linear}
+.js #que-es .frase.vista{opacity:1}
+
+/* sobre fondo oscuro el menú y el cursor se invierten, si no desaparecen */
+#menu .tinta-clara{display:none}
+html[data-fondo="oscuro"] #menu .tinta-oscura{display:none}
+html[data-fondo="oscuro"] #menu .tinta-clara{display:block}
+html[data-fondo="oscuro"] #menu-nav a{color:var(--niebla-50)}
+html[data-fondo="oscuro"] #menu-nav a:hover{color:var(--boya-500)}
+html[data-fondo="oscuro"] #cursor i{background:var(--niebla-50)}
+
+/* ---------- páginas: el inicio y las tres secciones del menú ---------- */
+.pagina{display:none}
+.pagina.activa{display:block}
+/* las páginas arrancan arriba de todo: un margen para no chocar con el menú */
+#agenda.activa{border-top:calc(120*var(--u)) solid transparent}
+html.en-pagina .inicio{display:none}
+
+/* ---------- agenda ---------- */
+/* la agenda entra entera en una pantalla: la unidad sale del lado que sobra menos */
+#agenda{
+  --u:min(calc(100vw / 1440), calc(100svh / 1080));
+  --tinta-ag:#525e68; --banda:#423f3f;
+  height:100svh !important; border-top:0 !important;
+}
+#agenda .marco-ag{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:calc(1440*var(--u));height:calc(1080*var(--u));
+}
+#agenda .marco-ag > *{position:absolute}
+#agenda .peces{
+  position:absolute;z-index:0;left:22%;top:-26%;width:78%;
+  aspect-ratio:1600 / 2419;height:auto;display:block;pointer-events:none;
+}
+#agenda .rot-ag{
+  position:absolute;z-index:2;left:89.78%;top:4.35%;margin:0;
+  font-size:calc(13.6*var(--u));color:#6f7980;letter-spacing:.04em;
+}
+#agenda .fecha-ag{
+  position:absolute;z-index:2;left:8.74%;top:22.6%;
+  font-family:var(--mono);font-size:calc(19*var(--u));color:var(--tinta-ag);
+  display:flex;align-items:baseline;gap:calc(14*var(--u));
+}
+#agenda .fecha-ag button{
+  background:none;border:0;padding:0;cursor:pointer;color:inherit;
+  font:inherit;transition:transform 260ms var(--ease-out), color 200ms var(--ease-out);
+}
+#agenda .fecha-ag .atras{position:absolute;right:100%;margin-right:calc(14*var(--u))}
+#agenda .fecha-ag .atras:hover{transform:translateX(calc(-5*var(--u)));color:var(--boya-500)}
+#agenda .fecha-ag .adelante:hover{transform:translateX(calc(5*var(--u)));color:var(--boya-500)}
+
+#agenda .horarios{
+  position:absolute;z-index:2;left:0;right:0;top:29.59%;
+  list-style:none;margin:0;padding:0;
+}
+#agenda .franja{
+  position:relative;height:calc(47.4*var(--u));margin:0;cursor:pointer;
+  font-family:var(--mono);font-size:calc(19*var(--u));color:var(--tinta-ag);
+  transition:color 200ms var(--ease-out);
+}
+/* La Cubierta no lleva caja: se distingue por el peso y el gris oscuro */
+#agenda .franja.fija,
+#agenda .franja.fija .p{color:var(--banda);font-weight:600}
+/* elegir una franja: un asterisco al margen, nada de cajas */
+#agenda .franja::before{
+  content:"\2022";position:absolute;left:5.7%;top:50%;
+  font-style:normal;transform:translateY(-50%) scale(.5);
+  color:var(--boya-500);opacity:0;
+  transition:opacity 200ms var(--ease-out), transform 320ms var(--ease-out);
+}
+#agenda .franja.sel::before{opacity:1;transform:translateY(-50%) scale(1)}
+#agenda .franja.sel{color:var(--casco-800)}
+#agenda .franja > span{position:absolute;top:50%;transform:translateY(-50%);white-space:nowrap}
+#agenda .franja .h{left:8.69%}
+#agenda .franja .p{left:23.65%;transform:translate(-50%,-50%);font-weight:600}
+#agenda .franja .d{left:38.77%;transform:translate(-50%,-50%)}
+#agenda .franja .c{left:52.67%}
+#agenda .franja .p.calado{color:var(--boya-500)}
+#agenda .franja .p.veda{color:var(--casco-800)}
+#agenda .franja .p.escora{color:var(--agua-400)}
+#agenda .franja.lleno{opacity:.45;cursor:default}
+
+#agenda .aviso-ag{
+  position:absolute;z-index:2;left:5.7%;top:95.2%;margin:0;min-height:calc(24*var(--u));
+  font-family:var(--mono);font-size:calc(15*var(--u));font-style:italic;color:var(--tinta-ag);
+}
+#agenda .aviso-ag .punto{font-style:normal;color:var(--boya-500);margin-right:calc(8*var(--u))}
+#agenda .aviso-ag.hecho{color:var(--boya-500)}
+#agenda .mas-ag{
+  position:absolute;z-index:2;left:8.84%;top:89.4%;
+  background:none;border:0;padding:0 0 calc(5*var(--u));cursor:pointer;
+  font-family:var(--mono);font-size:calc(19*var(--u));color:var(--tinta-ag);
+}
+#agenda .mas-ag::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:calc(1.5*var(--u));
+  background:var(--tinta-ag);transform:scaleX(0);transform-origin:left center;
+  transition:transform 260ms var(--ease-out);
+}
+#agenda .mas-ag{transition:color 200ms var(--ease-out)}
+#agenda .mas-ag:hover::after,
+#agenda .mas-ag:focus-visible::after,
+#agenda .mas-ag.tocado::after{transform:scaleX(1)}
+#agenda .mas-ag.tocado{color:var(--boya-500)}
+#agenda .mas-ag.tocado::after{background:var(--boya-500)}
+
+/* ---------- actividades ---------- */
+#paseo-piezas{--fondo-act:#a8c0cf;--tinta-act:#2b3b47}
+#paseo-piezas .campo-act{
+  position:absolute;z-index:0;left:-3.00%;top:-21.62%;
+  width:106.00%;aspect-ratio:2100 / 1687;height:auto;display:block;pointer-events:none;
+}
+#paseo-piezas .act-rotulo{
+  position:absolute;z-index:2;right:4.96%;left:auto;top:3.20%;width:9.00%;
+  height:0;padding-bottom:calc(9% * 30 / 288);
+  background-color:var(--tinta-act);
+  -webkit-mask:url(act-rotulo.webp) center / 100% 100% no-repeat;
+          mask:url(act-rotulo.webp) center / 100% 100% no-repeat;
+}
+/* las etiquetas son dibujo, no texto: se pintan por máscara para poder
+   cambiarles el color al pasar por encima */
+#paseo-piezas .act{
+  position:absolute;z-index:3;display:block;text-decoration:none;
+  padding-bottom:calc(7*var(--u));
+}
+/* franja del color del fondo: sin ella el dibujo pasa por detrás
+   de las palabras y no se leen */
+/* una sola franja para toda la hilera: con una por etiqueta, el dibujo
+   se colaba por los huecos entre ellas */
+#paseo-piezas .franja{
+  position:absolute;z-index:2;background:var(--fondo-act);
+  left:calc(15% - 4*var(--u));
+  width:calc(70% + 8*var(--u));
+  top:calc(47.91% - 3*var(--u));
+  height:calc(4.45% + 7*var(--u));
+  border-radius:999px;
+}
+#paseo-piezas .act i{
+  display:block;width:100%;height:0;padding-bottom:var(--alto);
+  background-color:var(--tinta-act);
+  -webkit-mask:var(--m) center / 100% 100% no-repeat;
+          mask:var(--m) center / 100% 100% no-repeat;
+  transition:background-color 200ms var(--ease-out);
+}
+#paseo-piezas .act::after{
+  content:"";position:absolute;left:var(--sub-x,0);width:var(--sub-w,100%);
+  bottom:calc(1*var(--u));
+  height:calc(1.5*var(--u));background:var(--boya-500);
+  transform:scaleX(0);transform-origin:left center;
+  transition:transform 280ms var(--ease-out);
+}
+#paseo-piezas .act:hover i,
+#paseo-piezas .act:focus-visible i{background-color:var(--boya-500)}
+#paseo-piezas .act:hover::after,
+#paseo-piezas .act:focus-visible::after{transform:scaleX(1)}
+
+/* ---------- la solapa de espacio cultural ---------- */
+#paseo-piezas .solapa{
+  --fondo-sol:#e5e8e1;--tinta-sol:#2b3b47;--trazo-sol:#2b3b47;
+  position:absolute;z-index:6;top:0;bottom:0;
+  left:23.04%;width:76.96%;
+  background:var(--fondo-sol);
+  border-left:1px solid var(--boya-500);
+  transform:translateX(102%);
+  transition:transform 620ms var(--ease-out);
+  will-change:transform;
+}
+#paseo-piezas .solapa.abierta{transform:none}
+#paseo-piezas .solapa > *{position:absolute;display:block}
+#paseo-piezas .solapa .firulete{
+  z-index:0;pointer-events:none;
+  color:var(--trazo-sol);
+}
+#paseo-piezas .solapa .texto{
+  z-index:1;height:0;background-color:var(--tinta-sol);
+  -webkit-mask:var(--m) center / 100% 100% no-repeat;
+          mask:var(--m) center / 100% 100% no-repeat;
+}
+/* el contenido lo revela el script del trazado (ver más abajo) */
+.js #paseo-piezas .solapa .texto,
+.js #paseo-piezas .solapa .reservar{opacity:0}
+.js #paseo-piezas .solapa .texto.visto,
+.js #paseo-piezas .solapa .reservar.visto{opacity:1}
+
+/* reservá tu lugar: se subraya como el resto y lleva a la agenda */
+#paseo-piezas .solapa .reservar{z-index:2;text-decoration:none;padding-bottom:calc(6*var(--u))}
+#paseo-piezas .solapa .reservar i{
+  display:block;width:100%;height:0;padding-bottom:var(--alto);
+  background-color:var(--tinta-sol);
+  -webkit-mask:var(--m) center / 100% 100% no-repeat;
+          mask:var(--m) center / 100% 100% no-repeat;
+  transition:background-color 200ms var(--ease-out);
+}
+#paseo-piezas .solapa .reservar::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;
+  height:calc(1.5*var(--u));background:var(--boya-500);
+  transform:scaleX(0);transform-origin:left center;
+  transition:transform 280ms var(--ease-out);
+}
+#paseo-piezas .solapa .reservar:hover i,
+#paseo-piezas .solapa .reservar:focus-visible i{background-color:var(--boya-500)}
+#paseo-piezas .solapa .reservar:hover::after,
+#paseo-piezas .solapa .reservar:focus-visible::after{transform:scaleX(1)}
+
+/* la etiqueta elegida gira y se para en el canto de la solapa */
+#paseo-piezas .act{transition:transform 620ms var(--ease-out), opacity 320ms var(--ease-out)}
+#paseo-piezas .act.parada{z-index:7}
+#paseo-piezas.abierta .act:not(.parada){opacity:0;pointer-events:none}
+#paseo-piezas.abierta .franja{opacity:0;transition:opacity 320ms var(--ease-out)}
+
+/* ---------- paseo la sirga ---------- */
+#paseo .campo-sirga{
+  position:absolute;z-index:0;left:3.53%;top:0;
+  width:79.49%;aspect-ratio:2706 / 1244;height:auto;display:block;pointer-events:none;
+}
+#paseo .firulete{
+  position:absolute;z-index:3;left:35.61%;top:.05%;
+  width:64.39%;height:auto;display:block;pointer-events:none;
+}
+#paseo .sirga-titulo{
+  position:absolute;z-index:2;left:35.61%;top:44.89%;
+  width:60.63%;height:auto;display:block;pointer-events:none;
+}
+#paseo .sirga-texto{
+  position:absolute;z-index:2;left:4.79%;top:66.18%;
+  width:47%;height:auto;display:block;pointer-events:none;
+}
+/* el trazo se dibuja al bajar: la máscara barre de izquierda a derecha */
+.js #paseo .firulete{
+  --trazo:0%;
+  -webkit-mask-image:linear-gradient(to right, #000 calc(var(--trazo) - 9%), transparent var(--trazo));
+          mask-image:linear-gradient(to right, #000 calc(var(--trazo) - 9%), transparent var(--trazo));
+  -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
+}
+
+/* ---------- puente: piezas bajo la frase ---------- */
+#que-es .puente{
+  position:absolute;z-index:1;left:7.6%;top:85.5%;
+  width:56%;aspect-ratio:1150 / 215;height:auto;display:block;pointer-events:none;
+}
+
+/* ---------- bajada ---------- */
+#bajada{
+  position:absolute;z-index:3;
+  left:7.4%;                    /* mismo borde que la N del logo */
+  top:50.3%;width:29.6%;height:auto;display:block;pointer-events:none;
+}
+.js #bajada{opacity:0;transition:opacity 800ms var(--ease-out) 1250ms}
+.js #bajada.vista{opacity:1}
+
+.accion{
+  display:inline-block;background:none;color:inherit;font:inherit;cursor:pointer;
+  border:1px solid currentColor;border-radius:2px;
+  font-size:calc(12*var(--u));letter-spacing:.08em;text-transform:uppercase;font-weight:500;
+  padding:calc(13*var(--u)) calc(22*var(--u));text-decoration:none;
+  transition:transform 150ms var(--ease-out), background-color 200ms var(--ease-out);
+}
+.accion:hover{background:currentColor}
+.accion:hover span{color:var(--niebla-50)}
+.accion:active{transform:scale(.98)}
+.accion.primaria{border-color:var(--acento);color:var(--acento)}
+
+/* agenda */
+.fila-ev{
+  display:grid;grid-template-columns:calc(96*var(--u)) calc(130*var(--u)) 1fr calc(210*var(--u));
+  gap:calc(20*var(--u));align-items:baseline;padding:calc(22*var(--u)) 0;
+  border-top:1px solid color-mix(in srgb, currentColor 24%, transparent);
+  cursor:pointer;transition:opacity 180ms var(--ease-out), padding-left 220ms var(--ease-out);
+}
+.fila-ev:last-child{border-bottom:1px solid color-mix(in srgb, currentColor 24%, transparent)}
+.fila-ev:hover{opacity:.55;padding-left:calc(12*var(--u))}
+.fila-ev .cupo{text-align:right}
+.fila-ev .dia{font-size:calc(26*var(--u));font-weight:300;letter-spacing:-0.02em}
+
+.campo label{display:block;font-size:calc(12*var(--u));letter-spacing:.08em;text-transform:uppercase;font-weight:500;opacity:.55;margin-bottom:calc(8*var(--u))}
+.campo input{
+  width:100%;background:none;color:inherit;font:inherit;font-size:calc(15*var(--u));
+  border:0;border-bottom:1px solid var(--borde);border-radius:0;padding:calc(10*var(--u)) 0;
+  transition:border-color 200ms var(--ease-out);
+}
+.campo input::placeholder{color:currentColor;opacity:.32}
+.campo input:focus{outline:none;border-bottom-color:var(--acento)}
+
+/* ════════ MÓVIL ════════ */
+@media (max-width: 900px){
+  :root{--ab:430}
+  .display{font-size:calc(50*var(--u));line-height:.94}
+  .cifra{font-size:calc(74*var(--u))}
+  .titulo-1{font-size:calc(30*var(--u))} .titulo-2{font-size:calc(22*var(--u))}
+  .subtitulo{font-size:calc(17*var(--u))} .cuerpo{font-size:calc(15*var(--u))}
+  .cuerpo-chico,.dato,.etiqueta{font-size:calc(12*var(--u))}
+
+
+  header{height:calc(56*var(--u));padding:0 calc(20*var(--u))}
+  header .marca{width:calc(70*var(--u))}
+  header nav{gap:calc(14*var(--u))}
+
+  .pliego{height:auto !important;padding:calc(84*var(--u)) calc(20*var(--u)) calc(56*var(--u))}
+  .pliego > *{position:static !important;width:auto !important;height:auto !important;
+    left:auto !important;right:auto !important;top:auto !important;bottom:auto !important;
+    transform:none !important}
+  .pliego > .contours{position:absolute !important;inset:0;width:100% !important;height:100% !important}
+  .pliego > .campo-color{display:none}
+  /* la portada mantiene su composición: es una pieza, no un bloque de texto */
+  #portada{height:calc(540*var(--u)) !important;padding:0 !important}
+  #portada > *{position:absolute !important;margin:0 !important}
+  #ascii{inset:0 !important;width:100% !important;height:100% !important}
+  #marca-noray{left:6% !important;width:78% !important;top:50% !important;height:auto !important}
+  #bajada{left:6% !important;top:59% !important;width:43.6% !important;height:auto !important}
+  #direccion{left:6% !important;top:7% !important;width:46% !important;height:auto !important}
+
+  #que-es{height:calc(640*var(--u)) !important;padding:0 !important;background:var(--niebla-50) !important;color:var(--casco-900) !important}
+  #que-es > *{position:absolute !important;margin:0 !important}
+  #que-es .sondeo2{top:2% !important;right:-30% !important;width:112% !important;opacity:.6}
+  #que-es .frase{left:7% !important}
+  #que-es .frase:nth-of-type(2){top:10% !important;width:46% !important}
+  #que-es .frase:nth-of-type(3){top:22% !important;width:45.4% !important}
+  #que-es .frase:nth-of-type(4){top:34% !important;width:44.8% !important}
+  #que-es .frase:nth-of-type(5){top:46% !important;width:44.2% !important}
+  #que-es .frase:nth-of-type(6){top:56% !important;width:43.6% !important}
+  #que-es .frase:nth-of-type(7){top:70% !important;width:84% !important}
+  /* en teléfono no entran cuatro solapas en fila: vuelven a apilarse */
+  #menu-nav{left:calc(48*var(--u));top:calc(104*var(--u));width:auto}
+  #menu-nav a{position:static;display:block;font-size:calc(22*var(--u));
+    margin:0 0 calc(10*var(--u));transform:translateY(calc(-12*var(--u)))}
+  #menu-nav a:nth-child(1),#menu-nav a:nth-child(2),
+  #menu-nav a:nth-child(3){left:auto}
+  #agenda{height:100svh !important;padding:0 !important}
+
+  #que-es .puente{left:7% !important;top:86% !important;width:86% !important;height:auto !important}
+
+  #paseo-piezas{height:calc(640*var(--u)) !important;padding:0 !important;border-top:0 !important}
+  #paseo-piezas > *{position:absolute !important;margin:0 !important}
+  #paseo-piezas .campo-act{left:-20% !important;top:-14% !important;width:150% !important;height:auto !important}
+  #paseo-piezas .act-rotulo{left:auto !important;right:6% !important;top:5% !important;width:30% !important;padding-bottom:calc(30% * 30 / 288) !important}
+  /* apiladas: la franja corrida no sirve, cada una lleva la suya */
+  #paseo-piezas .solapa{left:0 !important;width:100% !important;top:0 !important;bottom:auto !important;height:100% !important}
+  /* a pantalla completa no tiene sentido la etiqueta parada en el canto */
+  #paseo-piezas.abierta .act{opacity:0 !important;pointer-events:none}
+  #paseo-piezas .franja{display:none}
+  #paseo-piezas .act::before{
+    content:"";position:absolute;z-index:-1;background:var(--fondo-act);
+    left:calc(var(--tinta-x, 0%) - 7*var(--u));
+    width:calc(var(--tinta-w, 100%) + 14*var(--u));
+    top:calc(-6*var(--u));bottom:0;border-radius:999px;
+  }
+  #paseo-piezas .act{width:60% !important;left:8% !important}
+  #paseo-piezas .act:nth-of-type(1){top:32% !important}
+  #paseo-piezas .act:nth-of-type(2){top:44% !important}
+  #paseo-piezas .act:nth-of-type(3){top:56% !important}
+  #paseo-piezas .act:nth-of-type(4){top:68% !important}
+
+  #paseo{height:calc(620*var(--u)) !important;padding:0 !important;background:var(--niebla-50) !important}
+  #paseo > *{position:absolute !important;margin:0 !important}
+  #paseo .campo-sirga{left:-12% !important;top:3% !important;width:124% !important;height:auto !important}
+  #paseo .firulete{left:8% !important;top:9% !important;width:116% !important;height:auto !important}
+  #paseo .sirga-titulo{left:6% !important;top:43% !important;width:90% !important;height:auto !important}
+  #paseo .sirga-texto{left:6% !important;top:70% !important;width:88% !important;height:auto !important}
+  /* el campo de color se va, así que el pliego toma su fondo:
+     si no, el texto claro queda invisible */
+  #que-es{background:var(--casco-900);color:var(--niebla-50)}
+  #que-es > p.cuerpo{color:var(--agua-200) !important}
+  .pliego > .nudo{
+    position:absolute !important;right:calc(-50*var(--u)) !important;bottom:calc(20*var(--u)) !important;
+    width:calc(220*var(--u)) !important;height:calc(220*var(--u)) !important;opacity:.3 !important;
+  }
+  .pliego > .nota{position:static !important;margin-top:calc(14*var(--u));opacity:.6}
+  .nota::before{display:none}
+  .pliego > .regla{height:calc(4*var(--u)) !important;margin:calc(14*var(--u)) 0}
+  .pliego > .etiqueta{margin-bottom:calc(8*var(--u))}
+  .pliego > .display,.pliego > .titulo-1,.pliego > .cifra{margin-top:calc(14*var(--u))}
+  .pliego > .subtitulo,.pliego > .cuerpo,.pliego > .cuerpo-chico,.pliego > .dato,
+  .pliego > .campo,.pliego > div.bloque{margin-top:calc(22*var(--u))}
+  .pliego > .accion{margin-top:calc(28*var(--u))}
+  .pliego > .marca{margin-top:calc(20*var(--u));width:calc(120*var(--u)) !important}
+
+  .fila-ev{grid-template-columns:1fr;gap:calc(4*var(--u));padding:calc(16*var(--u)) 0}
+  .fila-ev .cupo{text-align:left}
+  .fila-ev:hover{padding-left:0}
+  .solo-desk{display:none !important}
+}
+
+/* ════════ TELÉFONO ════════
+   Lo que en 1440 es una composición fija, acá se vuelve una columna. */
+@media (max-width: 900px){
+
+
+  /* ── portada: la marca y la dirección se pisaban ── */
+  #menu{left:5% !important;top:calc(24*var(--u)) !important}
+  #menu img{width:calc(38*var(--u))}
+  /* el menú también se abre para el costado, al lado de la marca */
+  #menu-nav{
+    left:calc(5% + 50*var(--u)) !important;top:calc(32*var(--u)) !important;
+    width:auto !important;display:flex;gap:calc(14*var(--u));
+  }
+  #menu-nav a{
+    position:static !important;display:block;margin:0 !important;
+    font-size:calc(10.5*var(--u)) !important;letter-spacing:.06em;
+  }
+  /* la portada ocupa la pantalla entera: no se asoma la hoja siguiente */
+  #portada{height:100svh !important}
+  /* la dirección va arriba a la derecha y chica, así entra con el menú abierto */
+  #portada #direccion{
+    top:calc(26*var(--u)) !important;left:auto !important;right:5% !important;
+    width:30% !important;
+  }
+  #portada #marca-noray{width:70% !important;top:45% !important}
+  #portada #bajada{top:53.5% !important;width:38% !important}
+
+  /* ── agenda: deja de ser un frame 4:3 y pasa a ser una lista ── */
+  #agenda{
+    --u:calc(100vw / 430) !important;
+    height:auto !important;min-height:100svh;padding:0 !important;
+  }
+  #agenda .marco-ag{
+    position:static !important;width:auto !important;height:auto !important;
+    transform:none !important;padding:calc(84*var(--u)) calc(22*var(--u)) calc(60*var(--u));
+  }
+  #agenda .marco-ag > *{position:static !important;transform:none !important}
+  #agenda .peces{
+    position:absolute !important;z-index:0;
+    left:auto !important;right:calc(-60*var(--u)) !important;top:calc(60*var(--u)) !important;
+    width:calc(220*var(--u)) !important;opacity:.5;
+  }
+  #agenda .rot-ag{text-align:right;font-size:calc(11*var(--u));margin-bottom:calc(24*var(--u))}
+  #agenda .fecha-ag{
+    display:flex;gap:calc(16*var(--u));font-size:calc(17*var(--u));margin-bottom:calc(24*var(--u));
+  }
+  #agenda .fecha-ag .atras{position:static !important;margin:0 !important}
+  #agenda .horarios{position:static !important}
+  #agenda .franja{
+    display:grid;grid-template-columns:calc(66*var(--u)) 1fr auto;
+    gap:0 calc(10*var(--u));align-items:baseline;
+    height:auto !important;padding:calc(12*var(--u)) 0;font-size:calc(12.5*var(--u));
+  }
+  #agenda .franja > span{position:static !important;transform:none !important;white-space:normal}
+  #agenda .franja .h{grid-column:1;grid-row:1}
+  #agenda .franja .p{grid-column:2;grid-row:1;font-size:calc(13*var(--u))}
+  #agenda .franja .d{
+    grid-column:2;grid-row:2;margin-top:calc(2*var(--u));
+    font-size:calc(11*var(--u));color:var(--hierro-500);
+  }
+  #agenda .franja .c{grid-column:3;grid-row:1;font-size:calc(11*var(--u))}
+  #agenda .franja::before{left:calc(-13*var(--u));top:calc(15*var(--u));transform:scale(.6)}
+  #agenda .franja.fija .d{color:inherit}
+  #agenda .aviso-ag{position:static !important;margin-top:calc(22*var(--u));font-size:calc(11*var(--u))}
+  #agenda .mas-ag{position:static !important;margin-top:calc(18*var(--u));font-size:calc(13*var(--u))}
+
+  /* las cuatro solapas se destapaban juntas: la regla genérica de .pliego
+     les anulaba el transform que las mantiene fuera de pantalla */
+  #paseo-piezas .solapa{transform:translateX(102%) !important}
+  #paseo-piezas .solapa.abierta{transform:none !important}
+
+  /* ── los talleres en vertical ──
+     Cada pieza es un PNG pintado con máscara y colocado en el pliego
+     apaisado. Acá se apilan en el orden en que se leen (de arriba a
+     abajo, de izquierda a derecha en el diseño) y se agrandan para que
+     el tipo quede del mismo cuerpo que en escritorio. */
+  #paseo-piezas .solapa{
+    position:fixed !important;inset:0 !important;width:100% !important;
+    height:100svh !important;z-index:50;border-left:0 !important;
+    display:flex;flex-direction:column;align-items:flex-start;
+    gap:calc(13*var(--u));overflow-y:auto;-webkit-overflow-scrolling:touch;
+    padding:calc(76*var(--u)) calc(24*var(--u)) calc(60*var(--u));
+  }
+  #paseo-piezas .solapa > *{
+    position:static !important;height:auto !important;
+    left:auto !important;right:auto !important;top:auto !important;bottom:auto !important;
+    flex:none;
+  }
+  #paseo-piezas .solapa .firulete{
+    width:100% !important;height:calc(200*var(--u)) !important;
+    margin-bottom:calc(8*var(--u));
+  }
+  #paseo-piezas .solapa .reservar{margin-top:calc(14*var(--u))}
+  /* los párrafos traen el texto centrado dentro del PNG: se centran en la columna
+     para que la alineación se lea como una decisión y no como un desprolijo */
+  #paseo-piezas .solapa [style*="-anfi.webp"]{align-self:center}
+  #paseo-piezas .solapa [style*="-bajada.webp"]{align-self:center}
+  #paseo-piezas .solapa [style*="-nota.webp"]{align-self:center}
+  #paseo-piezas .solapa [style*="-entrada.webp"]{align-self:center}
+  /* el texto se muestra sí o sí: el trazo sigue dibujándose solo */
+  #paseo-piezas .solapa .texto,
+  #paseo-piezas .solapa .reservar{opacity:1 !important;transform:none !important}
+  #paseo-piezas .solapa .volver{
+    display:block;order:-1;background:none;border:0;padding:0;cursor:pointer;color:inherit;
+    font:inherit;font-size:calc(11*var(--u));letter-spacing:.08em;text-transform:uppercase;
+    opacity:.7;margin-bottom:calc(6*var(--u));
+  }
+  #solapa-cubierta .firulete{order:0}
+  #solapa-cubierta [style*="cub-titulo.webp"]{order:1;width:35.92% !important;padding-bottom:calc(35.92% * 42 / 346) !important}
+  #solapa-cubierta [style*="cub-2026.webp"]{order:2;width:20.86% !important;padding-bottom:calc(20.86% * 42 / 201) !important}
+  #solapa-cubierta [style*="cub-sub.webp"]{order:3;width:47.62% !important;padding-bottom:calc(47.62% * 43 / 459) !important}
+  #solapa-cubierta [style*="cub-anfi.webp"]{order:4;width:81.68% !important;padding-bottom:calc(81.68% * 132 / 787) !important}
+  #solapa-cubierta [style*="cub-expo.webp"]{order:5;width:60.30% !important;padding-bottom:calc(60.30% * 71 / 581) !important}
+  #solapa-cubierta [style*="cub-teatro.webp"]{order:6;width:75.37% !important;padding-bottom:calc(75.37% * 61 / 726) !important}
+  #solapa-cubierta [style*="cub-muestras.webp"]{order:7;width:41.31% !important;padding-bottom:calc(41.31% * 60 / 398) !important}
+  #solapa-cubierta [style*="cub-proy.webp"]{order:8;width:60.30% !important;padding-bottom:calc(60.30% * 71 / 581) !important}
+  #solapa-cubierta [style*="cub-shows.webp"]{order:9;width:65.61% !important;padding-bottom:calc(65.61% * 61 / 632) !important}
+  #solapa-cubierta [style*="cub-entrada.webp"]{order:10;width:46.81% !important;padding-bottom:calc(46.81% * 90 / 451) !important}
+  #solapa-cubierta .reservar{order:11;width:60.83% !important}
+  #solapa-carpinteria .firulete{order:0}
+  #solapa-carpinteria [style*="carp-marca.webp"]{order:1;width:11.74% !important;padding-bottom:calc(11.74% * 132 / 112) !important}
+  #solapa-carpinteria [style*="carp-titulo.webp"]{order:2;width:20.90% !important;padding-bottom:calc(20.90% * 42 / 199) !important}
+  #solapa-carpinteria [style*="carp-2026.webp"]{order:3;width:21.10% !important;padding-bottom:calc(21.10% * 42 / 201) !important}
+  #solapa-carpinteria [style*="carp-sub.webp"]{order:4;width:62.61% !important;padding-bottom:calc(62.61% * 42 / 596) !important}
+  #solapa-carpinteria [style*="carp-bajada.webp"]{order:5;width:91.48% !important;padding-bottom:calc(91.48% * 132 / 871) !important}
+  #solapa-carpinteria [style*="carp-tallado.webp"]{order:6;width:81.48% !important;padding-bottom:calc(81.48% * 117 / 776) !important}
+  #solapa-carpinteria [style*="carp-nota.webp"]{order:7;width:87.92% !important;padding-bottom:calc(87.92% * 213 / 837) !important}
+  #solapa-carpinteria [style*="carp-entrada.webp"]{order:8;width:38.96% !important;padding-bottom:calc(38.96% * 90 / 371) !important}
+  #solapa-carpinteria .reservar{order:9;width:61.56% !important}
+  #solapa-biodiversidad .firulete{order:0}
+  #solapa-biodiversidad [style*="carp-marca.webp"]{order:1;width:11.74% !important;padding-bottom:calc(11.74% * 132 / 112) !important}
+  #solapa-biodiversidad [style*="bio-2026.webp"]{order:2;width:21.38% !important;padding-bottom:calc(21.38% * 42 / 201) !important}
+  #solapa-biodiversidad [style*="bio-titulo.webp"]{order:3;width:14.58% !important;padding-bottom:calc(14.58% * 42 / 139) !important}
+  #solapa-biodiversidad [style*="bio-sub.webp"]{order:4;width:68.04% !important;padding-bottom:calc(68.04% * 42 / 649) !important}
+  #solapa-biodiversidad [style*="bio-bajada.webp"]{order:5;width:100.00% !important;padding-bottom:calc(100.00% * 182 / 1006) !important}
+  #solapa-biodiversidad [style*="bio-plantar.webp"]{order:6;width:90.23% !important;padding-bottom:calc(90.23% * 101 / 568) !important}
+  #solapa-biodiversidad [style*="bio-nota.webp"]{order:7;width:83.59% !important;padding-bottom:calc(83.59% * 137 / 526) !important}
+  #solapa-biodiversidad [style*="bio-entrada.webp"]{order:8;width:38.31% !important;padding-bottom:calc(38.31% * 90 / 365) !important}
+  #solapa-biodiversidad .reservar{order:9;width:61.43% !important}
+  #solapa-pintura .firulete{order:0}
+  #solapa-pintura [style*="carp-marca.webp"]{order:1;width:11.74% !important;padding-bottom:calc(11.74% * 132 / 112) !important}
+  #solapa-pintura [style*="pin-titulo.webp"]{order:2;width:26.81% !important;padding-bottom:calc(26.81% * 43 / 164) !important}
+  #solapa-pintura [style*="pin-2026.webp"]{order:3;width:21.02% !important;padding-bottom:calc(21.02% * 42 / 201) !important}
+  #solapa-pintura [style*="pin-sub.webp"]{order:4;width:50.95% !important;padding-bottom:calc(50.95% * 42 / 487) !important}
+  #solapa-pintura [style*="pin-bajada.webp"]{order:5;width:85.57% !important;padding-bottom:calc(85.57% * 187 / 818) !important}
+  #solapa-pintura [style*="pin-pintar.webp"]{order:6;width:88.08% !important;padding-bottom:calc(88.08% * 110 / 539) !important}
+  #solapa-pintura [style*="pin-nota.webp"]{order:7;width:87.76% !important;padding-bottom:calc(87.76% * 140 / 537) !important}
+  #solapa-pintura [style*="pin-entrada.webp"]{order:8;width:38.80% !important;padding-bottom:calc(38.80% * 90 / 371) !important}
+  #solapa-pintura .reservar{order:9;width:64.55% !important}
+
+  /* ── qué es: las frases se pisaban unas con otras ── */
+  #que-es{height:auto !important;padding:calc(92*var(--u)) calc(24*var(--u)) calc(64*var(--u)) !important}
+  #que-es > *{
+    position:static !important;width:auto !important;height:auto !important;
+    left:auto !important;top:auto !important;transform:none !important;
+  }
+  #que-es .frase{
+    display:block;margin:0 0 calc(22*var(--u));max-width:calc(300*var(--u));
+  }
+  #que-es .sondeo2{
+    position:absolute !important;z-index:0;right:calc(-80*var(--u)) !important;
+    top:calc(220*var(--u)) !important;width:calc(300*var(--u)) !important;opacity:.45;
+  }
+  #que-es .puente{position:relative !important;width:100% !important;margin-top:calc(20*var(--u))}
+}
+</style>
+</head>
+<body>
+
+<div id="cursor" aria-hidden="true"><i></i></div>
+<button id="menu" aria-expanded="false" aria-controls="menu-nav" aria-label="Menú">
+  <img class="tinta-oscura" src="menu.webp" alt="" width="433" height="274">
+  <img class="tinta-clara" src="menu-claro.webp" alt="" width="433" height="274">
+</button>
+<nav id="menu-nav">
+  <a href="#inicio">Inicio</a>
+  <a href="#actividades">Actividades</a>
+  <a href="#agenda">Agenda</a>
+</nav>
+
+<!-- ══════════════ PORTADA ══════════════
+     El nudo manda: entra a sangre por arriba y por la derecha,
+     y el titular se le monta encima. -->
+<section class="pliego inicio" id="portada" style="height:calc(900*var(--u))">
+  <canvas id="ascii" aria-hidden="true"></canvas>
+  <img id="marca-noray" class="rise" src="marca.webp" alt="Noray" width="1806" height="545">
+  <img id="bajada" src="bajada.webp" alt="amarrar la memoria." width="1012" height="69">
+  <img id="direccion" src="direccion.webp" alt="Av. Don Pedro de Mendoza 1629 - 1863" width="480" height="79">
+</section>
+
+<!-- ══════════════ QUÉ ES ══════════════
+     El campo de color ocupa dos tercios y el texto lo cruza:
+     el bloque deja de definir la sección. -->
+<section class="pliego inicio" id="que-es" style="height:calc(844*var(--u));background:var(--niebla-50)">
+  <canvas class="sondeo2" id="ascii2" aria-hidden="true"></canvas>
+  <img class="frase" src="f1.webp" alt="" style="left:7.65%;top:11.85%;width:18.27%"><!--
+--><img class="frase" src="f2.webp" alt="" style="left:7.78%;top:24.25%;width:18.04%"><!--
+--><img class="frase" src="f3.webp" alt="" style="left:7.92%;top:37.07%;width:17.80%"><!--
+--><img class="frase" src="f4.webp" alt="" style="left:7.90%;top:51.13%;width:17.57%"><!--
+--><img class="frase" src="f5.webp" alt="" style="left:8.05%;top:61.52%;width:17.33%"><!--
+--><img class="frase" src="fg.webp" alt="Lo que nos une, permanece." style="left:8.20%;top:74.05%;width:43.60%">
+  <canvas class="puente" id="ascii4" aria-hidden="true"></canvas>
+</section>
+
+<!-- ══════════════ EL PASEO ══════════════
+     La página se vuelve el corte del paseo: una línea de agua
+     horizontal y las cuatro piezas repartidas sobre ella. -->
+<section class="pliego inicio" id="paseo" style="height:calc(844*var(--u));background:var(--niebla-50)">
+  <canvas class="campo-sirga" id="ascii3" aria-hidden="true"></canvas>
+  <img class="sirga-titulo" src="sirga-titulo.webp" alt="Paseo La Sirga" width="2064" height="796">
+  <img class="sirga-texto" src="sirga-texto.webp" alt="Noray busca reconectar a los vecinos con su cultura ribereña, reactivando el borde como espacio de encuentro, aprendizaje y producción colectiva. A través de La Cubierta, nuestro anfiteatro, y talleres de carpintería, pintura y biodiversidad, proponemos compartir saberes, recuperar prácticas del barrio y construir nuevas formas de habitar el borde costero." width="1600" height="392">
+  <img class="firulete" src="firulete.webp" alt="" width="2192" height="1996">
+</section>
+
+<!-- ══════════════ ACTIVIDADES ══════════════ -->
+<section class="pliego pagina" id="paseo-piezas" style="height:calc(844*var(--u));background:var(--fondo-act)">
+  <canvas class="campo-act" id="ascii5" aria-hidden="true"></canvas>
+  <div class="act-rotulo" role="img" aria-label="actividades"></div>
+  <div class="franja" aria-hidden="true"></div>
+  <a class="act" tabindex="0" role="link" aria-label="Espacio cultural" data-abre="solapa-cubierta"
+     style="left:8.85%;top:47.97%;width:13.89%;--sub-x:51.09%;--sub-w:48.37%;--tinta-x:44.29%;--tinta-w:55.16%"><i style="--m:url(act1.webp);--alto:19.565%"></i></a>
+  <a class="act" tabindex="0" role="link" aria-label="Taller de carpintería" data-abre="solapa-carpinteria"
+     style="left:26.34%;top:47.65%;width:16.61%;--sub-x:43.86%;--sub-w:55.68%;--tinta-x:43.86%;--tinta-w:55.68%"><i style="--m:url(act2.webp);--alto:16.818%"></i></a>
+  <a class="act" tabindex="0" role="link" aria-label="Taller de biodiversidad" data-abre="solapa-biodiversidad"
+     style="left:48.25%;top:47.97%;width:16.61%;--sub-x:33.64%;--sub-w:65.68%;--tinta-x:33.64%;--tinta-w:66.14%"><i style="--m:url(act3.webp);--alto:16.364%"></i></a>
+  <a class="act" tabindex="0" role="link" aria-label="Taller de pintura" data-abre="solapa-pintura"
+     style="left:70.43%;top:47.91%;width:14.65%;--sub-x:59.54%;--sub-w:39.95%;--tinta-x:36.60%;--tinta-w:62.89%"><i style="--m:url(act4.webp);--alto:18.041%"></i></a>
+  <aside class="solapa" id="solapa-cubierta">
+    <svg class="firulete" aria-hidden="true" style="left:0;top:0;width:100%;height:100%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1187" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" preserveAspectRatio="none">
+      <path d="M789.0 417.0L719.0 345.0L671.0 299.0L668.0 300.0L671.0 313.0L671.0 327.0L667.0 337.0L661.0 342.0L649.0 342.0L643.0 340.0L619.0 327.0L584.0 302.0L515.0 237.0L512.0 239.0L512.0 252.0L506.0 284.0L497.0 309.0L490.0 320.0L479.0 331.0L468.0 337.0L458.0 339.0L458.0 346.0L454.0 349.0L446.0 338.0L424.0 332.0L404.0 321.0L372.0 298.0L351.0 279.0L349.0 279.0L347.0 277.0L347.0 274.0L325.0 253.0L299.0 222.0L274.0 188.0L244.0 141.0L239.0 138.0L221.0 134.0L215.0 135.0L216.0 185.0L213.0 192.0L212.0 204.0L208.0 218.0L200.0 232.0L187.0 246.0L171.0 255.0L164.0 257.0L135.0 258.0L111.0 253.0L96.0 248.0L75.0 239.0L49.0 224.0L23.0 212.0L0.0 197.0L0.0 192.0L3.0 189.0L87.0 234.0L112.0 244.0L130.0 248.0L152.0 249.0L170.0 245.0L184.0 236.0L194.0 224.0L203.0 205.0L208.0 183.0L207.0 132.0L204.0 130.0L177.0 124.0L142.0 119.0L104.0 116.0L74.0 116.0L36.0 121.0L23.0 125.0L5.0 135.0L0.0 134.0L0.0 131.0L5.0 127.0L23.0 119.0L46.0 113.0L71.0 110.0L115.0 111.0L161.0 117.0L198.0 124.0L205.0 123.0L205.0 112.0L203.0 107.0L179.0 81.0L146.0 39.0L125.0 8.0L122.0 2.0L123.0 0.0L127.0 1.0L131.0 5.0L146.0 30.0L170.0 63.0L200.0 96.0L202.0 95.0L202.0 91.0L197.0 63.0L162.0 2.0L163.0 0.0L167.0 0.0L174.0 7.0L188.0 33.0L191.0 35.0L192.0 33.0L186.0 1.0L193.0 0.0L199.0 12.0L205.0 39.0L219.0 81.0L233.0 112.0L243.0 128.0L249.0 134.0L310.0 151.0L315.0 151.0L321.0 143.0L324.0 133.0L325.0 114.0L322.0 88.0L316.0 61.0L306.0 28.0L295.0 2.0L296.0 0.0L300.0 0.0L305.0 8.0L316.0 39.0L326.0 74.0L330.0 95.0L331.0 123.0L328.0 140.0L323.0 153.0L333.0 158.0L390.0 177.0L390.0 148.0L392.0 141.0L396.0 137.0L407.0 132.0L396.0 52.0L395.0 28.0L392.0 10.0L392.0 1.0L395.0 0.0L398.0 3.0L397.0 10.0L402.0 58.0L413.0 134.0L458.0 170.0L506.0 217.0L507.0 198.0L505.0 172.0L494.0 103.0L476.0 41.0L460.0 1.0"/>
+      <path d="M785.0 553.0L783.0 558.0L787.0 568.0L788.0 585.0L791.0 595.0L802.0 608.0L810.0 610.0L819.0 603.0L825.0 592.0L834.0 564.0L845.0 545.0L854.0 521.0L863.0 513.0L871.0 513.0L876.0 510.0L881.0 511.0L880.0 516.0L870.0 517.0L862.0 525.0L850.0 544.0L850.0 555.0L863.0 609.0L863.0 685.0L867.0 687.0L877.0 685.0L888.0 658.0L894.0 654.0L902.0 661.0L905.0 668.0L906.0 686.0L900.0 694.0L883.0 696.0L874.0 710.0L869.0 710.0L864.0 705.0L861.0 705.0L854.0 717.0L851.0 736.0L856.0 746.0L860.0 760.0L865.0 765.0L867.0 762.0L872.0 730.0L881.0 707.0L888.0 700.0L893.0 698.0L902.0 704.0L905.0 712.0L910.0 741.0L913.0 776.0L914.0 830.0L918.0 849.0L920.0 851.0L923.0 846.0L928.0 817.0L936.0 795.0L939.0 781.0L938.0 766.0L933.0 746.0L933.0 733.0L935.0 731.0L938.0 732.0L942.0 766.0L951.0 769.0L954.0 772.0L957.0 781.0L959.0 825.0L961.0 840.0L964.0 849.0L963.0 865.0L967.0 869.0L968.0 876.0L971.0 880.0L974.0 878.0L976.0 848.0L976.0 757.0L977.0 754.0L981.0 751.0L983.0 751.0L989.0 757.0L999.0 786.0L1009.0 831.0L1022.0 938.0L1021.0 948.0"/>
+      <path d="M848.0 555.0L857.0 599.0L860.0 623.0L860.0 691.0L848.0 703.0L845.0 716.0L838.0 730.0L838.0 737.0L854.0 775.0L854.0 779.0L858.0 782.0L869.0 783.0L878.0 772.0L881.0 742.0L889.0 726.0L890.0 719.0L894.0 719.0L897.0 733.0L899.0 757.0L900.0 828.0L905.0 862.0L908.0 871.0L912.0 876.0L927.0 874.0L932.0 868.0L935.0 860.0L942.0 828.0L943.0 827.0L945.0 829.0L947.0 859.0L959.0 927.0L971.0 976.0L990.0 1034.0L990.0 1038.0L985.0 1039.0L970.0 1033.0L921.0 1020.0L784.0 988.0L769.0 986.0L744.0 986.0L736.0 989.0L735.0 993.0L746.0 998.0L748.0 998.0L751.0 994.0L762.0 994.0L829.0 1006.0L928.0 1030.0L978.0 1044.0L985.0 1048.0"/>
+      <path d="M984.0 1049.0L954.0 1052.0L935.0 1056.0L923.0 1061.0L914.0 1070.0L912.0 1076.0L914.0 1086.0L929.0 1102.0L942.0 1112.0L941.0 1114.0L935.0 1114.0L889.0 1102.0L828.0 1090.0L749.0 1080.0L712.0 1078.0L667.0 1079.0L646.0 1082.0L626.0 1088.0L612.0 1096.0L604.0 1104.0L599.0 1113.0L596.0 1123.0L595.0 1144.0L608.0 1183.0L610.0 1185.0L619.0 1184.0L612.0 1168.0L604.0 1141.0L604.0 1124.0L611.0 1109.0L624.0 1099.0L640.0 1093.0L680.0 1087.0L724.0 1087.0L788.0 1093.0L860.0 1105.0L898.0 1115.0L918.0 1118.0L933.0 1124.0L969.0 1131.0L1014.0 1155.0L1021.0 1161.0L1027.0 1183.0L1031.0 1182.0L1028.0 1167.0L1029.0 1165.0L1043.0 1171.0L1053.0 1183.0L1057.0 1181.0L1064.0 1184.0L1080.0 1183.0"/>
+      <path d="M1175.0 956.0L1159.0 959.0L1153.0 959.0L1151.0 957.0L1154.0 940.0L1150.0 925.0L1148.0 863.0L1144.0 823.0L1140.0 801.0L1134.0 781.0L1130.0 772.0L1126.0 768.0L1123.0 768.0L1120.0 772.0L1117.0 782.0L1114.0 812.0L1113.0 859.0L1115.0 920.0L1115.0 1018.0L1098.0 1020.0L1099.0 1022.0L1109.0 1023.0L1114.0 1026.0L1115.0 1045.0L1097.0 1047.0L1018.0 1047.0L1004.0 1043.0L996.0 1035.0L992.0 1024.0L965.0 902.0L967.0 899.0L975.0 900.0L984.0 889.0L984.0 878.0L987.0 871.0L985.0 845.0L988.0 822.0L987.0 798.0L989.0 794.0"/>
+      <path d="M651.0 140.0L646.0 134.0L623.0 86.0L596.0 36.0L575.0 4.0L571.0 0.0L569.0 1.0L569.0 3.0L616.0 82.0L648.0 146.0L653.0 159.0L665.0 200.0L662.0 214.0L668.0 227.0L667.0 237.0L660.0 253.0L654.0 253.0L626.0 180.0L617.0 142.0L597.0 90.0L599.0 86.0L587.0 71.0"/>
+      <path d="M1340.0 1026.0L1373.0 1035.0L1393.0 1011.0L1411.0 998.0L1443.0 985.0L1463.0 981.0L1492.0 980.0L1508.0 982.0L1531.0 988.0L1553.0 998.0L1565.0 1006.0L1581.0 1021.0L1593.0 1038.0L1599.0 1055.0L1599.0 1063.0L1595.0 1075.0L1584.0 1084.0L1575.0 1086.0L1549.0 1086.0L1532.0 1083.0L1530.0 1084.0L1530.0 1089.0L1533.0 1096.0L1545.0 1113.0L1581.0 1132.0L1585.0 1136.0L1585.0 1139.0L1582.0 1141.0L1566.0 1133.0L1563.0 1133.0L1561.0 1135.0L1565.0 1152.0L1581.0 1183.0L1579.0 1184.0L1573.0 1178.0L1564.0 1163.0"/>
+      <path d="M1466.0 1176.0L1463.0 1175.0L1447.0 1159.0L1439.0 1147.0L1433.0 1135.0L1427.0 1117.0L1426.0 1109.0L1424.0 1107.0L1409.0 1106.0L1402.0 1110.0L1393.0 1141.0L1388.0 1168.0L1388.0 1179.0L1385.0 1183.0L1383.0 1182.0L1385.0 1176.0L1384.0 1173.0L1377.0 1177.0L1369.0 1178.0L1339.0 1169.0L1338.0 1172.0L1340.0 1176.0L1340.0 1182.0L1337.0 1184.0L1334.0 1169.0L1330.0 1163.0L1319.0 1159.0L1292.0 1144.0L1269.0 1136.0L1220.0 1114.0L1198.0 1107.0L1183.0 1105.0L1182.0 1111.0L1185.0 1123.0L1187.0 1128.0L1192.0 1133.0L1238.0 1154.0L1259.0 1167.0L1264.0 1166.0L1268.0 1171.0L1272.0 1172.0L1285.0 1182.0"/>
+      <path d="M349.0 267.0L325.0 242.0L291.0 200.0L264.0 163.0L261.0 157.0L262.0 155.0L291.0 167.0L305.0 167.0L320.0 159.0L390.0 182.0L394.0 186.0L398.0 207.0L416.0 263.0L443.0 329.0L439.0 330.0L431.0 327.0L399.0 310.0L374.0 291.0L349.0 267.0"/>
+      <path d="M1144.0 986.0L1139.0 973.0L1140.0 967.0L1148.0 959.0L1144.0 859.0L1135.0 796.0L1131.0 782.0L1125.0 773.0L1122.0 777.0L1120.0 787.0L1117.0 829.0L1117.0 929.0L1119.0 980.0L1118.0 1018.0L1119.0 1021.0L1123.0 1023.0L1141.0 1026.0L1147.0 1026.0L1149.0 1024.0L1148.0 998.0L1144.0 986.0"/>
+      <path d="M586.0 72.0L604.0 114.0L614.0 142.0L616.0 156.0L615.0 157.0L613.0 155.0L611.0 147.0L556.0 24.0L546.0 4.0L542.0 0.0L539.0 2.0L559.0 43.0L625.0 195.0L631.0 218.0L631.0 252.0"/>
+      <path d="M1177.0 958.0L1156.0 964.0L1152.0 967.0L1154.0 1002.0L1159.0 1034.0L1167.0 1062.0L1177.0 1083.0L1187.0 1083.0L1206.0 1088.0L1252.0 1096.0L1285.0 1098.0L1291.0 1094.0L1307.0 1061.0L1313.0 1055.0L1315.0 1055.0L1322.0 1064.0L1324.0 1090.0L1327.0 1100.0L1365.0 1100.0L1365.0 1063.0L1370.0 1045.0L1367.0 1042.0L1343.0 1031.0L1339.0 1027.0"/>
+      <path d="M850.0 245.0L834.0 177.0L831.0 175.0L829.0 180.0L830.0 208.0L838.0 243.0L846.0 269.0L844.0 276.0L850.0 286.0L861.0 326.0L872.0 380.0L873.0 398.0L869.0 400.0L862.0 396.0L834.0 370.0L837.0 366.0L837.0 363.0L826.0 348.0L820.0 331.0L821.0 324.0L829.0 317.0L816.0 311.0L807.0 302.0"/>
+      <path d="M672.0 236.0L670.0 238.0L666.0 251.0L657.0 263.0L663.0 284.0L776.0 395.0L778.0 394.0L777.0 390.0L673.0 236.0"/>
+      <path d="M1063.0 1089.0L1032.0 1080.0L1023.0 1079.0L1016.0 1081.0L1021.0 1097.0L1033.0 1121.0L1042.0 1137.0L1048.0 1144.0L1050.0 1143.0L1050.0 1117.0L1052.0 1116.0L1056.0 1118.0L1067.0 1129.0L1091.0 1158.0L1120.0 1164.0L1137.0 1171.0L1141.0 1170.0L1140.0 1153.0L1137.0 1151.0L1128.0 1156.0L1124.0 1152.0L1121.0 1140.0L1120.0 1119.0L1118.0 1111.0L1113.0 1107.0L1066.0 1090.0"/>
+      <path d="M1383.0 1031.0L1394.0 1017.0L1413.0 1003.0L1427.0 996.0L1450.0 989.0L1470.0 986.0L1498.0 986.0L1521.0 990.0L1533.0 994.0L1539.0 999.0L1539.0 1004.0L1533.0 1010.0L1521.0 1001.0L1507.0 995.0L1491.0 994.0L1485.0 996.0L1478.0 1002.0L1475.0 1007.0L1471.0 1020.0L1470.0 1036.0L1468.0 1042.0L1400.0 1035.0L1399.0 1043.0L1396.0 1044.0L1382.0 1039.0L1380.0 1035.0L1383.0 1031.0"/>
+      <path d="M664.0 326.0L664.0 314.0L658.0 290.0L652.0 281.0L636.0 269.0L617.0 269.0L615.0 273.0L617.0 279.0L616.0 291.0L613.0 294.0L609.0 294.0L562.0 252.0L536.0 241.0L531.0 241.0L573.0 283.0L602.0 307.0L626.0 324.0L647.0 334.0L659.0 334.0L663.0 330.0L664.0 326.0"/>
+      <path d="M805.0 303.0L820.0 318.0L817.0 329.0L818.0 335.0L823.0 349.0L831.0 362.0L830.0 364.0L826.0 363.0L670.0 206.0L665.0 183.0L654.0 156.0L651.0 142.0"/>
+      <path d="M442.0 292.0L426.0 221.0L424.0 206.0L425.0 197.0L490.0 221.0L502.0 227.0L507.0 234.0L505.0 259.0L500.0 282.0L489.0 310.0L478.0 324.0L464.0 330.0L453.0 331.0L450.0 326.0L442.0 292.0"/>
+      <path d="M1550.0 1181.0L1560.0 1164.0L1560.0 1154.0L1549.0 1131.0L1540.0 1120.0L1535.0 1121.0L1539.0 1139.0L1539.0 1148.0L1537.0 1149.0L1533.0 1145.0L1531.0 1139.0L1529.0 1123.0L1526.0 1115.0L1520.0 1110.0L1510.0 1107.0L1503.0 1107.0L1499.0 1110.0L1504.0 1120.0L1503.0 1124.0L1495.0 1117.0L1487.0 1106.0L1432.0 1106.0L1430.0 1108.0L1433.0 1125.0L1440.0 1142.0L1450.0 1157.0L1467.0 1174.0"/>
+      <path d="M1286.0 1133.0L1280.0 1131.0L1277.0 1126.0L1266.0 1125.0L1243.0 1113.0L1217.0 1104.0L1188.0 1097.0L1186.0 1094.0L1191.0 1093.0L1261.0 1105.0L1275.0 1104.0L1285.0 1109.0L1293.0 1106.0L1321.0 1108.0L1324.0 1110.0L1330.0 1149.0L1329.0 1154.0L1320.0 1151.0L1286.0 1133.0"/>
+      <path d="M542.0 232.0L544.0 238.0L540.0 239.0L520.0 230.0L514.0 225.0L509.0 156.0L498.0 92.0L490.0 61.0L480.0 31.0L467.0 2.0L463.0 0.0"/>
+      <path d="M858.0 272.0L862.0 284.0L856.0 292.0L872.0 350.0L879.0 385.0L879.0 401.0L876.0 407.0L874.0 409.0L871.0 409.0L859.0 403.0L824.0 370.0L820.0 370.0L808.0 376.0L794.0 390.0"/>
+      <path d="M675.0 220.0L692.0 233.0L702.0 243.0L817.0 362.0L819.0 367.0L802.0 376.0L796.0 382.0L793.0 388.0"/>
+      <path d="M496.0 217.0L439.0 163.0L423.0 150.0L415.0 147.0L414.0 148.0L419.0 178.0L424.0 191.0L447.0 201.0L454.0 198.0L457.0 205.0L495.0 218.0"/>
+      <path d="M1106.0 1077.0L1096.0 1072.0L1070.0 1069.0L1009.0 1052.0L1006.0 1053.0L1004.0 1056.0L1007.0 1064.0L1016.0 1073.0L1061.0 1074.0L1105.0 1078.0"/>
+      <path d="M424.0 265.0L408.0 216.0L402.0 192.0L404.0 188.0L416.0 192.0L418.0 196.0L435.0 282.0L434.0 286.0L431.0 283.0L424.0 265.0"/>
+      <path d="M674.0 221.0L676.0 226.0L690.0 243.0L738.0 312.0L773.0 367.0L783.0 379.0L786.0 385.0L786.0 389.0L788.0 391.0L792.0 389.0"/>
+      <path d="M997.0 1066.0L997.0 1059.0L993.0 1053.0L972.0 1053.0L968.0 1054.0L966.0 1058.0L953.0 1056.0L931.0 1062.0L922.0 1067.0L916.0 1074.0L916.0 1080.0L920.0 1087.0L930.0 1097.0L946.0 1109.0L974.0 1124.0L997.0 1129.0"/>
+      <path d="M1338.0 1109.0L1332.0 1109.0L1328.0 1111.0L1331.0 1137.0L1336.0 1157.0L1349.0 1165.0L1365.0 1170.0L1376.0 1171.0L1379.0 1168.0L1379.0 1159.0L1368.0 1110.0L1366.0 1108.0L1338.0 1109.0"/>
+      <path d="M640.0 70.0L613.0 30.0L594.0 6.0L593.0 2.0L594.0 1.0L598.0 5.0L619.0 33.0L632.0 52.0L641.0 69.0"/>
+      <path d="M1403.0 1095.0L1414.0 1062.0L1381.0 1048.0L1375.0 1047.0L1370.0 1065.0L1371.0 1099.0L1375.0 1102.0L1384.0 1100.0L1399.0 1101.0L1403.0 1097.0L1403.0 1095.0"/>
+      <path d="M847.0 554.0L844.0 556.0L840.0 563.0L825.0 603.0L821.0 609.0L812.0 616.0L805.0 616.0L799.0 613.0L792.0 606.0L783.0 586.0L778.0 554.0L774.0 554.0L773.0 564.0"/>
+      <path d="M1422.0 1068.0L1425.0 1066.0L1473.0 1085.0L1479.0 1089.0L1484.0 1097.0L1484.0 1100.0L1482.0 1102.0L1430.0 1102.0L1425.0 1091.0L1422.0 1069.0"/>
+      <path d="M1529.0 1027.0L1531.0 1024.0L1531.0 1018.0L1528.0 1015.0L1504.0 1008.0L1491.0 1008.0L1484.0 1011.0L1479.0 1019.0L1478.0 1028.0L1480.0 1042.0L1482.0 1044.0L1489.0 1045.0L1525.0 1048.0L1529.0 1027.0"/>
+      <path d="M1021.0 948.0L1016.0 933.0L1013.0 896.0L1002.0 835.0L994.0 803.0L990.0 794.0"/>
+      <path d="M1536.0 1023.0L1537.0 1021.0L1542.0 1023.0L1568.0 1046.0L1573.0 1047.0L1575.0 1044.0L1577.0 1044.0L1585.0 1049.0L1590.0 1055.0L1583.0 1056.0L1572.0 1054.0L1554.0 1054.0L1532.0 1050.0L1530.0 1047.0L1536.0 1023.0"/>
+      <path d="M1540.0 1080.0L1536.0 1080.0L1530.0 1075.0L1531.0 1057.0L1590.0 1059.0L1592.0 1061.0L1591.0 1071.0L1585.0 1078.0L1581.0 1080.0L1540.0 1080.0"/>
+      <path d="M975.0 1081.0L989.0 1079.0L998.0 1080.0L1001.0 1082.0L1011.0 1122.0L1010.0 1127.0L999.0 1123.0L982.0 1112.0L967.0 1098.0L964.0 1091.0L965.0 1087.0L975.0 1081.0"/>
+      <path d="M1069.0 1052.0L1055.0 1052.0L1052.0 1056.0L1056.0 1058.0L1110.0 1070.0L1115.0 1070.0L1117.0 1066.0L1117.0 1059.0L1113.0 1052.0L1069.0 1052.0"/>
+      <path d="M1021.0 1133.0L1018.0 1129.0L1009.0 1095.0L1007.0 1086.0L1009.0 1083.0L1012.0 1086.0L1035.0 1137.0L1035.0 1139.0L1033.0 1140.0L1021.0 1133.0"/>
+      <path d="M1388.0 1149.0L1398.0 1114.0L1398.0 1109.0L1374.0 1108.0L1373.0 1116.0L1383.0 1154.0L1387.0 1158.0L1388.0 1149.0"/>
+      <path d="M1485.0 1067.0L1481.0 1055.0L1481.0 1052.0L1484.0 1050.0L1519.0 1054.0L1523.0 1055.0L1526.0 1059.0L1526.0 1072.0L1524.0 1076.0L1488.0 1070.0L1485.0 1067.0"/>
+      <path d="M1419.0 1045.0L1424.0 1050.0L1436.0 1056.0L1470.0 1066.0L1471.0 1054.0L1468.0 1049.0L1421.0 1043.0"/>
+      <path d="M1068.0 1088.0L1089.0 1093.0L1113.0 1103.0L1118.0 1101.0L1117.0 1093.0L1114.0 1088.0L1061.0 1082.0"/>
+      <path d="M1318.0 1067.0L1316.0 1060.0L1313.0 1060.0L1309.0 1064.0L1294.0 1093.0L1292.0 1098.0L1293.0 1099.0L1322.0 1099.0L1322.0 1089.0L1319.0 1081.0L1318.0 1067.0"/>
+      <path d="M1178.0 1182.0L1171.0 1178.0L1160.0 1177.0L1154.0 1174.0L1154.0 1132.0L1155.0 1129.0L1159.0 1126.0L1177.0 1134.0L1186.0 1139.0L1189.0 1149.0"/>
+      <path d="M1191.0 1149.0L1190.0 1142.0L1192.0 1141.0L1239.0 1163.0L1250.0 1171.0L1259.0 1175.0L1262.0 1180.0L1267.0 1180.0L1271.0 1183.0L1284.0 1183.0"/>
+      <path d="M396.0 156.0L398.0 145.0L401.0 141.0L404.0 140.0L410.0 145.0L415.0 178.0L415.0 185.0L413.0 187.0L399.0 180.0L396.0 156.0"/>
+      <path d="M998.0 1128.0L993.0 1123.0L977.0 1113.0L961.0 1095.0L962.0 1086.0L967.0 1080.0L978.0 1076.0L996.0 1075.0L999.0 1072.0L995.0 1068.0"/>
+      <path d="M305.0 154.0L262.0 144.0L258.0 145.0L271.0 153.0L287.0 159.0L304.0 159.0L307.0 156.0L305.0 154.0"/>
+      <path d="M1488.0 1077.0L1494.0 1089.0L1525.0 1103.0L1526.0 1085.0L1524.0 1082.0L1489.0 1076.0"/>
+      <path d="M1111.0 1183.0L1096.0 1181.0L1059.0 1160.0L1056.0 1161.0L1058.0 1166.0L1065.0 1173.0L1081.0 1182.0"/>
+      <path d="M1112.0 1182.0L1101.0 1175.0L1101.0 1172.0L1105.0 1171.0L1120.0 1176.0L1140.0 1180.0L1147.0 1184.0L1177.0 1183.0"/>
+      <path d="M748.0 208.0L770.0 238.0L796.0 289.0"/>
+      <path d="M747.0 209.0L768.0 241.0L786.0 277.0L795.0 290.0"/>
+      <path d="M1123.0 1119.0L1123.0 1115.0L1125.0 1113.0L1128.0 1113.0L1138.0 1121.0L1138.0 1144.0L1131.0 1151.0L1127.0 1149.0L1123.0 1119.0"/>
+      <path d="M632.0 254.0L635.0 248.0L634.0 229.0L636.0 226.0L646.0 250.0L648.0 260.0L643.0 264.0L637.0 263.0L632.0 258.0L632.0 254.0"/>
+      <path d="M630.0 253.0L617.0 250.0L612.0 254.0L609.0 260.0L603.0 260.0L572.0 251.0L553.0 239.0"/>
+      <path d="M1128.0 1073.0L1123.0 1072.0L1119.0 1069.0L1119.0 1053.0L1141.0 1049.0L1143.0 1051.0L1143.0 1054.0L1137.0 1073.0L1135.0 1075.0L1128.0 1073.0"/>
+      <path d="M856.0 274.0L858.0 278.0L857.0 283.0L853.0 280.0L851.0 275.0L836.0 218.0L836.0 213.0"/>
+      <path d="M1420.0 1068.0L1419.0 1067.0L1416.0 1069.0L1407.0 1096.0L1408.0 1101.0L1419.0 1101.0L1422.0 1099.0L1420.0 1069.0"/>
+      <path d="M1174.0 1125.0L1161.0 1119.0L1164.0 1103.0L1168.0 1099.0L1174.0 1101.0L1177.0 1104.0L1183.0 1124.0L1181.0 1128.0L1174.0 1125.0"/>
+      <path d="M1556.0 1010.0L1548.0 1002.0L1546.0 1002.0L1541.0 1008.0L1539.0 1014.0L1551.0 1024.0L1563.0 1030.0L1563.0 1024.0L1556.0 1010.0"/>
+      <path d="M1120.0 1027.0L1145.0 1034.0L1147.0 1036.0L1147.0 1040.0L1143.0 1042.0L1121.0 1045.0L1119.0 1041.0L1120.0 1027.0"/>
+      <path d="M1565.0 1017.0L1567.0 1025.0L1573.0 1035.0L1582.0 1043.0L1589.0 1045.0L1589.0 1042.0L1581.0 1030.0L1566.0 1016.0"/>
+      <path d="M1161.0 1076.0L1161.0 1057.0L1159.0 1050.0L1154.0 1046.0L1153.0 1075.0L1157.0 1079.0L1159.0 1079.0L1161.0 1076.0"/>
+      <path d="M1078.0 1151.0L1071.0 1141.0L1057.0 1127.0L1056.0 1145.0L1077.0 1152.0"/>
+      <path d="M584.0 261.0L605.0 281.0L607.0 281.0L607.0 266.0L585.0 260.0"/>
+      <path d="M1191.0 1149.0L1197.0 1164.0L1201.0 1181.0L1200.0 1182.0L1198.0 1180.0L1189.0 1151.0"/>
+      <path d="M899.0 669.0L894.0 662.0L891.0 663.0L885.0 683.0L887.0 687.0L895.0 686.0L900.0 681.0L899.0 669.0"/>
+      <path d="M809.0 518.0L811.0 542.0L808.0 554.0L805.0 558.0L798.0 559.0L788.0 553.0"/>
+      <path d="M1024.0 1151.0L1025.0 1148.0L1038.0 1151.0L1046.0 1157.0L1048.0 1162.0L1045.0 1163.0L1024.0 1151.0"/>
+      <path d="M1410.0 1053.0L1436.0 1064.0L1437.0 1062.0L1432.0 1058.0L1411.0 1052.0"/>
+      <path d="M1126.0 1107.0L1122.0 1105.0L1121.0 1101.0L1121.0 1092.0L1123.0 1090.0L1132.0 1091.0L1136.0 1095.0L1136.0 1108.0L1130.0 1109.0L1126.0 1107.0"/>
+      <path d="M1487.0 1001.0L1494.0 998.0L1499.0 998.0L1507.0 1000.0L1514.0 1004.0L1507.0 1005.0L1499.0 1003.0L1488.0 1003.0"/>
+      <path d="M773.0 564.0L780.0 584.0L780.0 590.0L779.0 591.0L776.0 587.0L771.0 566.0"/>
+      <path d="M807.0 519.0L808.0 542.0L806.0 552.0L803.0 555.0L789.0 552.0"/>
+      <path d="M1147.0 1098.0L1147.0 1095.0L1145.0 1093.0L1141.0 1095.0L1140.0 1107.0L1143.0 1114.0L1148.0 1113.0L1147.0 1098.0"/>
+      <path d="M641.0 69.0L654.0 91.0L662.0 112.0"/>
+      <path d="M640.0 70.0L661.0 113.0"/>
+      <path d="M1148.0 1060.0L1147.0 1057.0L1144.0 1059.0L1142.0 1070.0L1143.0 1077.0L1146.0 1077.0L1149.0 1074.0L1148.0 1060.0"/>
+      <path d="M1153.0 1099.0L1153.0 1117.0L1155.0 1118.0L1159.0 1111.0L1160.0 1101.0L1154.0 1098.0"/>
+      <path d="M1142.0 1133.0L1141.0 1121.0L1144.0 1119.0L1148.0 1122.0L1148.0 1132.0L1144.0 1138.0L1142.0 1137.0L1142.0 1133.0"/>
+      <path d="M1145.0 984.0L1142.0 971.0L1146.0 966.0L1148.0 972.0L1148.0 983.0L1146.0 985.0"/>
+      <path d="M1459.0 1069.0L1465.0 1074.0L1474.0 1078.0L1475.0 1074.0L1470.0 1069.0L1460.0 1068.0"/>
+      <path d="M1146.0 1145.0L1143.0 1148.0L1145.0 1162.0L1148.0 1162.0L1147.0 1146.0"/>
+      <path d="M838.0 211.0L849.0 246.0"/>
+      <path d="M213.0 122.0L214.0 119.0L216.0 119.0L226.0 128.0L220.0 129.0L216.0 127.0L213.0 122.0"/>
+      <path d="M665.0 121.0L667.0 125.0L666.0 141.0L662.0 145.0L654.0 142.0"/>
+      <path d="M771.0 564.0L771.0 552.0L773.0 549.0L780.0 548.0L787.0 551.0"/>
+      <path d="M209.0 91.0L211.0 106.0L218.0 114.0L220.0 114.0"/>
+      <path d="M794.0 390.0L791.0 395.0L792.0 408.0L790.0 411.0L790.0 416.0"/>
+      <path d="M221.0 113.0L220.0 107.0L210.0 90.0"/>
+      <path d="M663.0 123.0L665.0 136.0L661.0 141.0L655.0 141.0"/>
+      <path d="M1551.0 1182.0L1557.0 1176.0L1563.0 1164.0"/>
+      <path d="M790.0 418.0L794.0 432.0"/>
+    </svg>
+    <div class="texto" style="left:44.70%;top:5.60%;width:5.15%;padding-bottom:calc(5.15% * 42 / 201);--m:url(cub-2026.webp)"></div>
+    <div class="texto" style="left:82.32%;top:5.53%;width:8.87%;padding-bottom:calc(8.87% * 42 / 346);--m:url(cub-titulo.webp)"></div>
+    <div class="texto" style="left:82.37%;top:7.31%;width:11.76%;padding-bottom:calc(11.76% * 43 / 459);--m:url(cub-sub.webp)"></div>
+    <div class="texto" style="left:74.17%;top:14.89%;width:20.17%;padding-bottom:calc(20.17% * 132 / 787);--m:url(cub-anfi.webp)"></div>
+    <div class="texto" style="left:61.71%;top:34.28%;width:14.89%;padding-bottom:calc(14.89% * 71 / 581);--m:url(cub-expo.webp)"></div>
+    <div class="texto" style="left:9.64%;top:37.69%;width:18.61%;padding-bottom:calc(18.61% * 61 / 726);--m:url(cub-teatro.webp)"></div>
+    <div class="texto" style="left:70.32%;top:47.73%;width:10.20%;padding-bottom:calc(10.20% * 60 / 398);--m:url(cub-muestras.webp)"></div>
+    <div class="texto" style="left:28.55%;top:48.34%;width:14.89%;padding-bottom:calc(14.89% * 71 / 581);--m:url(cub-proy.webp)"></div>
+    <div class="texto" style="left:16.86%;top:61.73%;width:16.20%;padding-bottom:calc(16.20% * 61 / 632);--m:url(cub-shows.webp)"></div>
+    <div class="texto" style="left:80.98%;top:74.50%;width:11.56%;padding-bottom:calc(11.56% * 90 / 451);--m:url(cub-entrada.webp)"></div>
+    <a class="reservar" href="#agenda" aria-label="Reservá tu lugar" style="left:10.20%;top:84.26%;width:15.02%"><i style="--m:url(cub-reservar.webp);--alto:8.874%"></i></a>
+  </aside>
+  <aside class="solapa" id="solapa-carpinteria" style="--fondo-sol:#e68b68;--trazo-sol:#e5e8e1">
+    <svg class="firulete" aria-hidden="true" style="left:-7.11%;top:9.34%;width:96.29%;height:84.93%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1059" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" preserveAspectRatio="none">
+      <path d="M975.0 441.0L950.0 491.0L961.0 496.0L980.0 501.0L1001.0 510.0L1020.0 522.0L1047.0 543.0L1091.0 586.0L1176.0 685.0L1237.0 747.0L1304.0 804.0L1343.0 834.0L1345.0 833.0"/>
+      <path d="M1041.0 552.0L1046.0 551.0L1056.0 558.0L1083.0 585.0L1087.0 593.0L1091.0 592.0L1094.0 595.0L1104.0 611.0L1148.0 658.0L1147.0 664.0L1179.0 693.0L1181.0 696.0L1180.0 701.0L1190.0 708.0L1194.0 712.0L1195.0 716.0L1198.0 715.0L1203.0 720.0L1236.0 757.0L1263.0 778.0L1278.0 792.0L1290.0 799.0L1326.0 827.0L1333.0 836.0L1337.0 835.0L1340.0 837.0L1362.0 860.0L1400.0 891.0L1409.0 900.0L1414.0 909.0L1418.0 909.0L1430.0 922.0L1434.0 922.0"/>
+      <path d="M406.0 342.0L403.0 337.0L405.0 330.0L416.0 319.0L428.0 314.0L434.0 314.0L448.0 320.0L466.0 334.0L478.0 340.0L486.0 339.0L502.0 331.0L513.0 332.0L520.0 336.0L536.0 355.0L540.0 353.0L542.0 354.0L537.0 362.0L552.0 394.0L551.0 399.0L548.0 398.0L538.0 376.0L533.0 381.0L530.0 379.0L529.0 377.0L534.0 364.0L528.0 357.0L528.0 350.0L526.0 347.0L514.0 337.0L503.0 337.0L485.0 344.0L473.0 344.0L447.0 330.0L446.0 324.0L438.0 321.0L431.0 321.0L422.0 325.0L407.0 342.0"/>
+      <path d="M1498.0 1034.0L1496.0 1037.0L1509.0 1056.0L1525.0 1057.0L1543.0 1048.0L1578.0 1019.0L1591.0 1013.0L1597.0 1019.0L1598.0 1013.0L1592.0 1010.0L1578.0 1014.0L1536.0 1047.0L1523.0 1054.0L1511.0 1053.0L1507.0 1049.0L1502.0 1035.0"/>
+      <path d="M474.0 548.0L467.0 568.0L443.0 619.0L430.0 641.0L425.0 644.0L424.0 641.0L430.0 629.0L447.0 601.0L462.0 562.0L467.0 552.0L473.0 547.0"/>
+      <path d="M1325.0 884.0L1321.0 882.0L1274.0 839.0L1237.0 802.0L1199.0 756.0L1182.0 731.0L1183.0 728.0"/>
+      <path d="M1185.0 728.0L1215.0 771.0L1238.0 798.0L1282.0 842.0L1322.0 876.0L1326.0 880.0L1326.0 883.0"/>
+      <path d="M334.0 339.0L328.0 344.0L324.0 353.0L323.0 369.0L325.0 373.0L330.0 373.0L333.0 377.0L355.0 376.0L360.0 374.0L365.0 367.0L365.0 349.0L368.0 346.0L381.0 356.0L393.0 356.0L400.0 351.0L402.0 347.0L401.0 339.0L399.0 338.0L385.0 350.0L367.0 333.0L359.0 333.0"/>
+      <path d="M634.0 142.0L628.0 144.0L627.0 151.0L618.0 160.0L619.0 166.0L605.0 190.0L602.0 192.0L599.0 189.0L612.0 171.0L612.0 164.0L631.0 133.0L631.0 129.0L628.0 125.0L619.0 94.0L611.0 74.0"/>
+      <path d="M858.0 436.0L855.0 446.0L841.0 471.0L842.0 476.0L835.0 483.0L827.0 483.0L812.0 469.0L802.0 453.0L792.0 442.0L790.0 444.0L801.0 458.0L801.0 460.0L797.0 462.0L767.0 432.0"/>
+      <path d="M749.0 251.0L753.0 248.0L768.0 228.0L800.0 175.0L796.0 175.0L758.0 231.0L748.0 249.0"/>
+      <path d="M656.0 186.0L655.0 180.0L638.0 137.0L638.0 131.0L643.0 121.0L655.0 104.0L653.0 102.0L649.0 104.0L636.0 125.0L613.0 72.0"/>
+      <path d="M627.0 505.0L625.0 500.0L625.0 486.0L628.0 479.0L637.0 440.0L643.0 428.0L646.0 426.0L647.0 431.0L640.0 445.0L631.0 494.0L629.0 503.0L627.0 505.0"/>
+      <path d="M312.0 492.0L322.0 437.0L328.0 422.0L332.0 417.0L334.0 419.0L320.0 487.0L315.0 493.0L313.0 493.0"/>
+      <path d="M275.0 369.0L276.0 365.0L305.0 337.0L312.0 327.0L316.0 315.0L319.0 312.0L322.0 312.0L324.0 314.0L319.0 318.0L319.0 325.0L311.0 338.0L276.0 371.0"/>
+      <path d="M947.0 510.0L939.0 512.0L937.0 521.0L928.0 528.0L927.0 527.0L937.0 501.0L930.0 494.0L909.0 480.0L898.0 469.0L893.0 471.0L875.0 486.0L866.0 488.0"/>
+      <path d="M686.0 346.0L699.0 357.0L710.0 371.0L714.0 372.0L720.0 378.0L725.0 389.0L718.0 389.0L716.0 387.0L717.0 384.0L683.0 350.0L678.0 339.0"/>
+      <path d="M565.0 270.0L550.0 315.0L544.0 328.0L546.0 330.0L551.0 330.0L562.0 293.0L568.0 286.0L567.0 277.0L569.0 273.0"/>
+      <path d="M1438.0 923.0L1472.0 962.0L1480.0 974.0L1502.0 1033.0"/>
+      <path d="M802.0 29.0L814.0 37.0L824.0 49.0L830.0 67.0L831.0 81.0L829.0 83.0L828.0 82.0L826.0 64.0L819.0 48.0L809.0 37.0L800.0 31.0"/>
+      <path d="M873.0 330.0L869.0 335.0L867.0 343.0L867.0 378.0L863.0 380.0L859.0 374.0L859.0 366.0L863.0 358.0L860.0 350.0L860.0 345.0L868.0 316.0L867.0 313.0"/>
+      <path d="M1347.0 832.0L1356.0 844.0L1364.0 852.0L1372.0 856.0L1416.0 900.0L1431.0 918.0L1435.0 917.0"/>
+      <path d="M393.0 193.0L387.0 200.0L382.0 229.0L376.0 244.0L377.0 247.0L380.0 247.0L382.0 244.0L385.0 235.0L385.0 227.0L395.0 205.0L396.0 194.0"/>
+      <path d="M298.0 622.0L295.0 634.0L296.0 653.0L304.0 693.0L311.0 710.0L320.0 719.0L329.0 723.0"/>
+      <path d="M1068.0 669.0L1059.0 667.0L1044.0 653.0L1046.0 648.0L1040.0 646.0L1040.0 636.0L1032.0 619.0L1011.0 598.0L1007.0 592.0L1006.0 587.0"/>
+      <path d="M912.0 312.0L899.0 302.0L895.0 300.0L888.0 300.0L879.0 307.0L876.0 313.0L880.0 324.0L878.0 341.0L879.0 350.0L877.0 352.0L874.0 351.0L874.0 331.0"/>
+      <path d="M1069.0 668.0L1059.0 662.0L1053.0 636.0L1044.0 614.0L1038.0 608.0L1029.0 605.0L1011.0 587.0L1007.0 586.0"/>
+      <path d="M300.0 622.0L300.0 625.0L302.0 627.0L300.0 633.0L303.0 639.0L304.0 667.0L308.0 689.0L317.0 709.0L330.0 722.0"/>
+      <path d="M737.0 638.0L745.0 639.0L749.0 637.0L763.0 623.0L799.0 565.0L802.0 557.0"/>
+      <path d="M802.0 556.0L798.0 555.0L793.0 560.0L777.0 591.0L761.0 616.0L747.0 631.0L738.0 637.0"/>
+      <path d="M885.0 554.0L834.0 498.0L837.0 492.0L857.0 491.0L859.0 489.0"/>
+      <path d="M766.0 433.0L798.0 472.0L801.0 475.0L805.0 474.0L813.0 482.0L812.0 487.0L821.0 496.0L826.0 497.0L825.0 502.0L821.0 505.0"/>
+      <path d="M265.0 145.0L257.0 148.0L229.0 175.0L228.0 179.0L230.0 180.0L251.0 159.0L266.0 147.0"/>
+      <path d="M725.0 589.0L722.0 586.0L722.0 533.0L720.0 518.0L721.0 500.0L725.0 492.0"/>
+      <path d="M1023.0 531.0L999.0 514.0L968.0 501.0L948.0 497.0L944.0 502.0L948.0 509.0"/>
+      <path d="M903.0 628.0L906.0 631.0L895.0 656.0L887.0 669.0L884.0 669.0L883.0 667.0L898.0 639.0L902.0 628.0"/>
+      <path d="M726.0 588.0L726.0 493.0"/>
+      <path d="M1338.0 896.0L1348.0 907.0L1369.0 924.0L1400.0 946.0L1410.0 951.0"/>
+      <path d="M868.0 412.0L871.0 416.0L876.0 417.0L880.0 435.0L885.0 445.0L896.0 460.0L898.0 460.0L904.0 452.0L906.0 432.0"/>
+      <path d="M1339.0 895.0L1382.0 929.0L1411.0 949.0"/>
+      <path d="M929.0 397.0L931.0 349.0L965.0 325.0"/>
+      <path d="M922.0 478.0L931.0 488.0L942.0 492.0L946.0 488.0L960.0 465.0L966.0 446.0L969.0 442.0L974.0 440.0"/>
+      <path d="M882.0 557.0L882.0 560.0L900.0 578.0L900.0 580.0L878.0 632.0"/>
+      <path d="M867.0 431.0L872.0 427.0L874.0 428.0L876.0 437.0L892.0 465.0L865.0 487.0"/>
+      <path d="M977.0 582.0L958.0 564.0L931.0 544.0L919.0 539.0L909.0 543.0"/>
+      <path d="M475.0 543.0L473.0 540.0L477.0 528.0L486.0 509.0L489.0 506.0L490.0 511.0L484.0 521.0L483.0 527.0L476.0 543.0"/>
+      <path d="M911.0 545.0L916.0 544.0L935.0 551.0L949.0 561.0L975.0 584.0"/>
+      <path d="M174.0 254.0L174.0 257.0L167.0 271.0L160.0 283.0L156.0 286.0L154.0 284.0L172.0 253.0"/>
+      <path d="M735.0 593.0L748.0 588.0L772.0 569.0L781.0 564.0L794.0 549.0"/>
+      <path d="M793.0 548.0L791.0 548.0L778.0 561.0L765.0 571.0L734.0 591.0"/>
+      <path d="M585.0 5.0L584.0 15.0L599.0 44.0L611.0 72.0"/>
+      <path d="M586.0 5.0L595.0 24.0L613.0 72.0"/>
+      <path d="M861.0 281.0L866.0 286.0L876.0 303.0L885.0 297.0L896.0 296.0L907.0 302.0L914.0 310.0"/>
+      <path d="M863.0 439.0L863.0 443.0L859.0 448.0L847.0 476.0L841.0 485.0L842.0 487.0L859.0 489.0"/>
+      <path d="M696.0 51.0L699.0 46.0L722.0 30.0L724.0 32.0L723.0 35.0L697.0 52.0"/>
+      <path d="M1435.0 924.0L1434.0 928.0L1438.0 934.0L1438.0 937.0L1442.0 937.0L1449.0 944.0L1475.0 975.0"/>
+      <path d="M871.0 544.0L852.0 526.0L836.0 506.0L833.0 504.0L827.0 508.0L830.0 513.0"/>
+      <path d="M813.0 268.0L815.0 271.0L799.0 284.0L799.0 290.0L780.0 323.0"/>
+      <path d="M919.0 318.0L926.0 330.0L930.0 344.0L932.0 344.0L948.0 331.0L963.0 323.0"/>
+      <path d="M24.0 356.0L26.0 353.0L20.0 348.0L14.0 346.0L4.0 353.0L0.0 360.0L0.0 363.0L3.0 365.0L9.0 364.0L24.0 356.0"/>
+      <path d="M672.0 330.0L636.0 292.0L623.0 285.0"/>
+      <path d="M1498.0 1033.0L1490.0 1023.0L1487.0 1011.0L1488.0 1007.0L1483.0 1005.0L1480.0 1000.0L1478.0 990.0L1473.0 979.0L1475.0 976.0"/>
+      <path d="M496.0 491.0L495.0 490.0L505.0 475.0L506.0 470.0L504.0 468.0L501.0 470.0L492.0 487.0L491.0 494.0L495.0 495.0L496.0 491.0"/>
+      <path d="M1149.0 687.0L1162.0 705.0L1168.0 711.0L1170.0 711.0L1171.0 709.0L1168.0 705.0L1151.0 686.0"/>
+      <path d="M778.0 321.0L783.0 303.0L790.0 289.0L799.0 278.0L808.0 273.0L812.0 268.0"/>
+      <path d="M285.0 132.0L318.0 114.0L337.0 107.0L344.0 107.0"/>
+      <path d="M398.0 125.0L403.0 135.0L403.0 150.0L400.0 176.0L395.0 187.0"/>
+      <path d="M287.0 134.0L310.0 122.0L344.0 108.0"/>
+      <path d="M392.0 186.0L392.0 180.0L397.0 168.0L397.0 165.0L394.0 162.0L397.0 143.0L396.0 127.0"/>
+      <path d="M880.0 634.0L885.0 630.0L887.0 626.0L900.0 593.0L909.0 586.0"/>
+      <path d="M569.0 269.0L573.0 265.0L573.0 260.0L580.0 250.0L579.0 244.0L573.0 251.0L566.0 269.0"/>
+      <path d="M929.0 399.0L912.0 448.0L913.0 453.0"/>
+      <path d="M885.0 554.0L899.0 568.0L904.0 569.0L910.0 560.0L910.0 553.0L906.0 549.0L908.0 545.0"/>
+      <path d="M1039.0 547.0L1022.0 537.0L1011.0 533.0L1008.0 530.0L1009.0 529.0L1022.0 532.0"/>
+      <path d="M916.0 363.0L922.0 358.0L925.0 360.0L926.0 387.0L923.0 394.0L926.0 397.0"/>
+      <path d="M1053.0 569.0L1070.0 599.0L1077.0 608.0L1080.0 609.0"/>
+      <path d="M1081.0 608.0L1058.0 571.0L1054.0 568.0"/>
+      <path d="M654.0 186.0L643.0 159.0L634.0 142.0"/>
+      <path d="M1096.0 629.0L1115.0 654.0L1125.0 663.0L1128.0 663.0"/>
+      <path d="M915.0 362.0L915.0 360.0L924.0 349.0L921.0 341.0L920.0 331.0L916.0 326.0L917.0 320.0"/>
+      <path d="M1129.0 662.0L1097.0 628.0"/>
+      <path d="M1337.0 819.0L1327.0 802.0L1328.0 799.0L1331.0 800.0L1339.0 818.0"/>
+      <path d="M730.0 632.0L726.0 630.0L724.0 621.0L720.0 613.0L723.0 609.0L723.0 603.0L721.0 601.0L712.0 603.0"/>
+      <path d="M311.0 498.0L308.0 511.0L310.0 513.0L309.0 517.0L312.0 518.0L315.0 511.0L315.0 501.0L313.0 497.0"/>
+      <path d="M128.0 380.0L151.0 404.0L151.0 406.0L149.0 407.0L143.0 402.0"/>
+      <path d="M829.0 514.0L823.0 517.0L819.0 522.0L809.0 543.0L801.0 540.0"/>
+      <path d="M921.0 478.0L918.0 481.0L900.0 465.0L906.0 458.0L912.0 454.0"/>
+      <path d="M910.0 585.0L908.0 580.0L918.0 577.0L918.0 572.0L914.0 561.0L916.0 550.0"/>
+      <path d="M978.0 582.0L982.0 581.0L982.0 573.0L988.0 568.0L994.0 571.0L1003.0 580.0L1004.0 583.0"/>
+      <path d="M866.0 672.0L871.0 668.0L877.0 647.0L882.0 640.0L880.0 635.0"/>
+      <path d="M926.0 398.0L919.0 409.0L914.0 429.0L911.0 432.0L908.0 430.0"/>
+      <path d="M868.0 697.0L861.0 685.0L859.0 688.0L860.0 701.0L863.0 702.0L868.0 697.0"/>
+      <path d="M255.0 416.0L254.0 424.0L245.0 431.0L237.0 430.0L229.0 420.0"/>
+      <path d="M656.0 186.0L658.0 188.0L670.0 223.0"/>
+      <path d="M654.0 188.0L664.0 218.0L669.0 224.0"/>
+      <path d="M819.0 507.0L819.0 513.0L816.0 519.0L809.0 530.0L801.0 538.0L801.0 540.0"/>
+      <path d="M865.0 671.0L868.0 658.0L877.0 634.0"/>
+      <path d="M774.0 364.0L770.0 359.0L770.0 350.0L777.0 329.0"/>
+      <path d="M779.0 329.0L781.0 332.0L777.0 343.0L774.0 364.0"/>
+      <path d="M893.0 390.0L895.0 390.0L905.0 380.0L915.0 364.0"/>
+      <path d="M914.0 363.0L901.0 376.0L897.0 378.0L892.0 389.0"/>
+      <path d="M646.0 308.0L668.0 331.0L671.0 331.0"/>
+      <path d="M732.0 596.0L728.0 603.0L732.0 623.0L731.0 629.0"/>
+      <path d="M349.0 338.0L352.0 333.0L354.0 318.0L357.0 312.0L362.0 308.0"/>
+      <path d="M708.0 312.0L717.0 301.0L716.0 299.0L711.0 301.0L706.0 306.0L706.0 311.0"/>
+      <path d="M230.0 419.0L241.0 427.0L244.0 427.0L254.0 415.0"/>
+      <path d="M746.0 256.0L744.0 262.0L737.0 272.0L727.0 281.0"/>
+      <path d="M744.0 254.0L732.0 269.0L726.0 280.0"/>
+      <path d="M772.0 19.0L785.0 21.0L801.0 28.0"/>
+      <path d="M770.0 21.0L784.0 24.0L799.0 30.0"/>
+      <path d="M860.0 282.0L865.0 298.0L869.0 303.0L868.0 309.0"/>
+      <path d="M706.0 315.0L695.0 334.0L689.0 338.0"/>
+      <path d="M723.0 484.0L726.0 482.0L728.0 476.0L727.0 464.0L723.0 459.0"/>
+      <path d="M700.0 313.0L698.0 321.0L688.0 337.0"/>
+      <path d="M142.0 401.0L126.0 381.0"/>
+      <path d="M976.0 526.0L1001.0 530.0"/>
+      <path d="M773.0 366.0L769.0 368.0L768.0 371.0L770.0 373.0L774.0 387.0"/>
+      <path d="M724.0 436.0L725.0 450.0L727.0 452.0L727.0 455.0L723.0 458.0"/>
+      <path d="M1002.0 529.0L996.0 526.0L978.0 524.0"/>
+      <path d="M853.0 275.0L845.0 270.0L846.0 267.0L850.0 268.0L855.0 274.0"/>
+      <path d="M723.0 435.0L720.0 441.0L722.0 458.0"/>
+      <path d="M722.0 483.0L720.0 472.0L721.0 460.0"/>
+      <path d="M363.0 309.0L357.0 331.0"/>
+      <path d="M990.0 577.0L987.0 586.0L979.0 588.0L976.0 585.0"/>
+      <path d="M301.0 618.0L304.0 613.0L304.0 605.0L302.0 604.0L297.0 607.0"/>
+      <path d="M875.0 388.0L873.0 393.0L867.0 390.0L872.0 386.0L875.0 387.0"/>
+      <path d="M979.0 321.0L983.0 320.0L988.0 323.0L987.0 325.0L984.0 325.0L979.0 322.0"/>
+      <path d="M1443.0 950.0L1444.0 954.0L1441.0 960.0L1437.0 963.0L1432.0 962.0"/>
+      <path d="M791.0 478.0L779.0 467.0L777.0 463.0"/>
+      <path d="M778.0 462.0L788.0 471.0L792.0 477.0"/>
+      <path d="M881.0 556.0L873.0 554.0L868.0 549.0L871.0 545.0"/>
+      <path d="M330.0 330.0L331.0 329.0L341.0 337.0L347.0 338.0"/>
+      <path d="M775.0 386.0L774.0 366.0"/>
+      <path d="M803.0 489.0L817.0 503.0"/>
+      <path d="M645.0 310.0L645.0 313.0L643.0 314.0L635.0 303.0"/>
+      <path d="M724.0 591.0L718.0 598.0L711.0 602.0"/>
+      <path d="M448.0 272.0L440.0 277.0L434.0 278.0"/>
+      <path d="M389.0 111.0L396.0 118.0L397.0 123.0"/>
+    </svg>
+    <div class="texto" style="left:45.07%;top:5.67%;width:5.21%;padding-bottom:calc(5.21% * 42 / 201);--m:url(carp-2026.webp)"></div>
+    <div class="texto" style="left:80.71%;top:5.60%;width:5.16%;padding-bottom:calc(5.16% * 42 / 199);--m:url(carp-titulo.webp)"></div>
+    <div class="texto" style="left:80.76%;top:7.68%;width:15.46%;padding-bottom:calc(15.46% * 42 / 596);--m:url(carp-sub.webp)"></div>
+    <div class="texto" style="left:73.81%;top:15.15%;width:22.59%;padding-bottom:calc(22.59% * 132 / 871);--m:url(carp-bajada.webp)"></div>
+    <div class="texto" style="left:66.85%;top:40.32%;width:20.12%;padding-bottom:calc(20.12% * 117 / 776);--m:url(carp-tallado.webp)"></div>
+    <div class="texto" style="left:9.23%;top:72.40%;width:21.71%;padding-bottom:calc(21.71% * 213 / 837);--m:url(carp-nota.webp)"></div>
+    <div class="texto" style="left:3.79%;top:3.39%;width:2.90%;padding-bottom:calc(2.90% * 132 / 112);--m:url(carp-marca.webp)"></div>
+    <div class="texto" style="left:84.70%;top:74.50%;width:9.62%;padding-bottom:calc(9.62% * 90 / 371);--m:url(carp-entrada.webp)"></div>
+    <a class="reservar" href="#agenda" aria-label="Reservá tu lugar" style="left:10.17%;top:85.41%;width:15.20%"><i style="--m:url(carp-reservar.webp);--alto:8.874%"></i></a>
+  </aside>
+  <aside class="solapa" id="solapa-biodiversidad" style="--fondo-sol:#2b3b48;--tinta-sol:#fcfcfc;--trazo-sol:#fcfcfc">
+    <svg class="firulete" aria-hidden="true" style="left:9.06%;top:0.52%;width:86.11%;height:93.73%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1306" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" preserveAspectRatio="none">
+      <path d="M226.0 659.0L228.0 657.0L226.0 628.0L203.0 553.0L197.0 487.0L181.0 417.0L178.0 385.0L182.0 360.0L191.0 342.0L208.0 324.0L225.0 311.0L243.0 294.0L257.0 274.0L263.0 260.0L266.0 244.0L265.0 226.0L257.0 194.0L246.0 168.0L246.0 162.0L250.0 156.0L250.0 149.0L210.0 109.0L208.0 106.0L208.0 98.0L203.0 92.0L195.0 87.0L184.0 84.0L161.0 87.0L108.0 109.0L81.0 114.0L61.0 114.0L45.0 112.0L16.0 104.0L8.0 100.0L4.0 96.0L2.0 96.0L0.0 99.0L0.0 101.0L6.0 107.0L36.0 117.0L54.0 120.0L87.0 120.0L104.0 117.0L156.0 97.0L176.0 93.0L189.0 94.0L194.0 96.0L197.0 100.0L201.0 100.0L202.0 112.0L211.0 119.0L215.0 123.0L216.0 127.0L233.0 142.0"/>
+      <path d="M711.0 914.0L690.0 914.0L653.0 887.0L632.0 877.0L624.0 866.0L608.0 821.0L591.0 754.0L552.0 644.0L542.0 602.0L534.0 554.0L528.0 536.0L520.0 521.0L502.0 503.0L486.0 494.0L475.0 490.0L453.0 486.0L397.0 485.0L377.0 480.0L371.0 476.0L378.0 473.0L406.0 471.0L427.0 466.0L432.0 470.0"/>
+      <path d="M226.0 659.0L221.0 623.0L201.0 565.0L197.0 548.0L191.0 486.0L175.0 415.0L174.0 384.0L179.0 357.0L190.0 337.0L246.0 282.0L253.0 272.0L259.0 258.0L260.0 236.0L257.0 225.0L259.0 216.0L255.0 214.0L255.0 205.0L248.0 190.0L248.0 186.0L243.0 182.0L244.0 178.0L239.0 173.0L241.0 149.0L235.0 147.0L234.0 143.0"/>
+      <path d="M704.0 1255.0L720.0 1247.0L743.0 1240.0L802.0 1230.0L837.0 1222.0L851.0 1217.0L860.0 1209.0L859.0 1200.0L851.0 1193.0L842.0 1189.0L806.0 1178.0L687.0 1150.0L685.0 1147.0L690.0 1145.0L722.0 1144.0L754.0 1139.0L760.0 1137.0L772.0 1127.0L774.0 1124.0L774.0 1116.0L766.0 1106.0L753.0 1098.0L728.0 1089.0"/>
+      <path d="M669.0 1150.0L676.0 1159.0L685.0 1162.0L735.0 1175.0L797.0 1188.0L839.0 1200.0L846.0 1200.0L850.0 1204.0L854.0 1205.0L851.0 1208.0L817.0 1218.0L755.0 1229.0L732.0 1235.0L710.0 1244.0L702.0 1251.0"/>
+      <path d="M366.0 221.0L369.0 230.0L372.0 233.0L430.0 253.0L453.0 264.0L475.0 279.0L488.0 293.0L492.0 303.0L492.0 311.0L484.0 319.0L460.0 328.0L406.0 339.0L406.0 341.0L410.0 345.0L458.0 380.0L474.0 397.0"/>
+      <path d="M768.0 949.0L734.0 943.0L708.0 936.0L688.0 919.0L681.0 916.0L645.0 917.0L655.0 940.0L670.0 964.0L681.0 977.0L731.0 1027.0L743.0 1047.0L745.0 1055.0L745.0 1067.0L743.0 1073.0L736.0 1082.0L728.0 1088.0"/>
+      <path d="M688.0 998.0L688.0 1000.0L710.0 1021.0L712.0 1025.0L718.0 1024.0L723.0 1033.0L729.0 1035.0L730.0 1042.0L737.0 1048.0L735.0 1052.0L740.0 1060.0L737.0 1068.0L731.0 1074.0L722.0 1078.0L702.0 1082.0L696.0 1096.0L702.0 1099.0L734.0 1106.0L753.0 1113.0L759.0 1117.0L764.0 1116.0L765.0 1122.0L761.0 1125.0L728.0 1132.0L695.0 1133.0L676.0 1136.0L669.0 1140.0L669.0 1149.0"/>
+      <path d="M1486.0 839.0L1526.0 817.0L1569.0 787.0L1595.0 764.0L1599.0 757.0L1599.0 754.0L1596.0 751.0L1590.0 751.0L1576.0 755.0L1555.0 764.0L1520.0 783.0L1469.0 817.0"/>
+      <path d="M1470.0 819.0L1474.0 819.0L1481.0 815.0L1550.0 772.0L1574.0 761.0L1583.0 758.0L1591.0 758.0L1581.0 771.0L1562.0 787.0L1503.0 823.0L1485.0 837.0"/>
+      <path d="M925.0 1010.0L922.0 1005.0L914.0 998.0L902.0 995.0L900.0 997.0L899.0 1008.0L890.0 1020.0L874.0 1029.0L854.0 1036.0L852.0 1034.0L853.0 1033.0L860.0 1031.0L884.0 1018.0L895.0 1007.0L896.0 999.0L873.0 986.0L846.0 977.0L823.0 967.0"/>
+      <path d="M510.0 523.0L507.0 523.0L487.0 509.0L464.0 500.0L447.0 497.0L394.0 494.0L380.0 491.0L375.0 484.0L371.0 486.0L366.0 485.0L362.0 480.0L362.0 473.0L366.0 467.0L377.0 464.0L404.0 463.0L424.0 459.0L427.0 457.0"/>
+      <path d="M390.0 257.0L416.0 284.0L426.0 292.0L438.0 308.0L443.0 319.0L453.0 319.0L473.0 314.0L482.0 309.0L479.0 302.0L464.0 287.0L447.0 276.0L422.0 264.0L391.0 255.0L390.0 256.0"/>
+      <path d="M481.0 904.0L486.0 900.0L492.0 903.0L564.0 903.0L582.0 905.0L587.0 909.0L557.0 910.0L482.0 906.0"/>
+      <path d="M732.0 1302.0L735.0 1301.0L743.0 1304.0L772.0 1305.0L803.0 1302.0L809.0 1300.0L812.0 1297.0L821.0 1299.0L889.0 1282.0L919.0 1271.0L937.0 1262.0"/>
+      <path d="M846.0 921.0L804.0 921.0L802.0 919.0L803.0 917.0L861.0 917.0L900.0 919.0L899.0 922.0L846.0 921.0"/>
+      <path d="M353.0 170.0L341.0 138.0L330.0 141.0L326.0 148.0L315.0 148.0L311.0 150.0L322.0 169.0L324.0 178.0L324.0 189.0L318.0 209.0L318.0 215.0L320.0 217.0L347.0 224.0L359.0 229.0L362.0 229.0L364.0 227.0L364.0 223.0"/>
+      <path d="M935.0 1259.0L931.0 1259.0L919.0 1266.0L886.0 1277.0L829.0 1294.0L825.0 1294.0L821.0 1291.0L812.0 1291.0L781.0 1296.0L754.0 1296.0L753.0 1294.0"/>
+      <path d="M1235.0 937.0L1243.0 932.0L1279.0 919.0L1316.0 908.0L1319.0 910.0L1291.0 925.0L1237.0 950.0"/>
+      <path d="M288.0 147.0L295.0 152.0L308.0 177.0L317.0 185.0L307.0 214.0L307.0 224.0L313.0 230.0L319.0 233.0L373.0 248.0L380.0 251.0L387.0 257.0"/>
+      <path d="M355.0 170.0L347.0 142.0L340.0 126.0L341.0 123.0L348.0 123.0L353.0 121.0L351.0 112.0L347.0 108.0L339.0 106.0L323.0 106.0L313.0 108.0L305.0 112.0L299.0 119.0L295.0 127.0L291.0 144.0L288.0 146.0"/>
+      <path d="M308.0 886.0L317.0 883.0L328.0 887.0L391.0 896.0L441.0 896.0L451.0 899.0"/>
+      <path d="M449.0 904.0L373.0 899.0L319.0 892.0L307.0 889.0"/>
+      <path d="M1349.0 892.0L1466.0 825.0L1468.0 821.0"/>
+      <path d="M1466.0 819.0L1348.0 890.0"/>
+      <path d="M827.0 961.0L894.0 988.0L928.0 994.0L942.0 1001.0L947.0 1007.0"/>
+      <path d="M396.0 330.0L400.0 328.0L433.0 322.0L437.0 319.0L434.0 309.0L429.0 302.0L389.0 262.0L387.0 257.0"/>
+      <path d="M611.0 848.0L609.0 840.0L603.0 830.0L606.0 827.0L606.0 823.0L601.0 819.0L601.0 808.0L599.0 800.0L588.0 775.0L584.0 755.0L578.0 743.0L579.0 740.0L577.0 736.0"/>
+      <path d="M227.0 798.0L229.0 803.0L230.0 840.0L234.0 854.0L243.0 863.0L280.0 875.0L285.0 880.0"/>
+      <path d="M543.0 706.0L534.0 689.0L512.0 630.0L498.0 603.0"/>
+      <path d="M500.0 602.0L511.0 620.0L524.0 649.0L544.0 705.0"/>
+      <path d="M649.0 937.0L642.0 927.0L638.0 924.0L640.0 921.0L636.0 914.0L624.0 914.0L622.0 912.0L623.0 910.0L632.0 908.0L633.0 906.0L623.0 886.0L623.0 883.0L625.0 881.0L608.0 863.0"/>
+      <path d="M438.0 383.0L426.0 380.0L416.0 375.0L412.0 375.0L410.0 378.0L411.0 380.0L415.0 379.0L417.0 381.0L426.0 383.0L435.0 388.0L439.0 393.0L427.0 402.0L412.0 407.0L406.0 410.0L404.0 413.0"/>
+      <path d="M675.0 909.0L673.0 906.0L666.0 903.0L646.0 889.0L634.0 885.0L633.0 889.0L635.0 895.0L642.0 909.0L674.0 910.0"/>
+      <path d="M512.0 525.0L516.0 526.0L518.0 541.0L520.0 544.0L524.0 545.0L525.0 548.0L523.0 551.0L526.0 558.0L530.0 560.0L531.0 585.0L533.0 595.0L537.0 604.0L537.0 607.0L535.0 609.0L537.0 612.0"/>
+      <path d="M769.0 948.0L767.0 944.0L761.0 942.0L721.0 933.0L702.0 926.0L695.0 920.0L696.0 918.0L712.0 918.0"/>
+      <path d="M547.0 646.0L546.0 648.0L550.0 652.0L555.0 663.0L557.0 677.0L560.0 679.0L560.0 690.0L565.0 692.0L562.0 696.0L568.0 706.0L568.0 712.0L572.0 716.0L573.0 730.0L575.0 731.0"/>
+      <path d="M948.0 918.0L945.0 918.0L945.0 921.0L992.0 919.0L991.0 917.0L948.0 918.0"/>
+      <path d="M225.0 798.0L213.0 753.0L215.0 711.0L217.0 705.0"/>
+      <path d="M227.0 798.0L227.0 792.0L220.0 765.0L217.0 745.0L220.0 720.0L219.0 705.0"/>
+      <path d="M1142.0 867.0L1144.0 865.0L1155.0 865.0L1156.0 880.0L1151.0 888.0L1152.0 896.0L1164.0 909.0L1173.0 916.0L1173.0 919.0L1168.0 924.0L1160.0 927.0"/>
+      <path d="M731.0 1301.0L709.0 1297.0L701.0 1290.0L697.0 1291.0L694.0 1287.0L691.0 1287.0L689.0 1285.0L689.0 1282.0L684.0 1280.0L686.0 1277.0L685.0 1269.0L688.0 1263.0L698.0 1252.0L701.0 1252.0"/>
+      <path d="M752.0 1293.0L728.0 1293.0L710.0 1288.0L699.0 1282.0L691.0 1274.0L690.0 1271.0L693.0 1265.0L704.0 1255.0"/>
+      <path d="M551.0 814.0L558.0 825.0L577.0 844.0L582.0 844.0L583.0 843.0L559.0 820.0L553.0 812.0"/>
+      <path d="M322.0 123.0L329.0 122.0L334.0 124.0L338.0 128.0L339.0 134.0L334.0 137.0L321.0 139.0L311.0 143.0L305.0 137.0L306.0 129.0L315.0 124.0L322.0 123.0"/>
+      <path d="M246.0 870.0L244.0 871.0L241.0 868.0L236.0 867.0L230.0 861.0L228.0 856.0L226.0 845.0L225.0 800.0"/>
+      <path d="M433.0 469.0L434.0 465.0L456.0 458.0L476.0 447.0L487.0 434.0L487.0 421.0"/>
+      <path d="M1369.0 890.0L1436.0 860.0L1440.0 861.0"/>
+      <path d="M1370.0 891.0L1385.0 887.0L1440.0 862.0"/>
+      <path d="M687.0 997.0L685.0 997.0L678.0 990.0L663.0 971.0L655.0 959.0L656.0 956.0L650.0 949.0L648.0 944.0L649.0 940.0"/>
+      <path d="M429.0 457.0L432.0 458.0L451.0 452.0L475.0 442.0L481.0 436.0L484.0 423.0"/>
+      <path d="M1159.0 926.0L1166.0 917.0L1158.0 913.0L1151.0 905.0L1147.0 895.0L1150.0 880.0L1144.0 875.0L1143.0 872.0"/>
+      <path d="M924.0 1039.0L917.0 1047.0L906.0 1052.0L888.0 1055.0L868.0 1055.0"/>
+      <path d="M1066.0 1136.0L1049.0 1136.0L1041.0 1133.0L1038.0 1136.0L1042.0 1139.0L1068.0 1138.0"/>
+      <path d="M350.0 353.0L349.0 347.0L351.0 343.0L358.0 337.0L368.0 332.0L369.0 335.0L367.0 337.0L353.0 346.0L352.0 353.0"/>
+      <path d="M867.0 1054.0L869.0 1052.0L886.0 1052.0L908.0 1048.0L913.0 1046.0L923.0 1038.0"/>
+      <path d="M597.0 906.0L593.0 907.0L596.0 913.0L600.0 911.0L617.0 912.0L619.0 910.0L618.0 907.0L597.0 906.0"/>
+      <path d="M396.0 331.0L398.0 333.0L398.0 338.0L393.0 345.0L394.0 348.0L403.0 357.0L421.0 369.0L426.0 369.0"/>
+      <path d="M277.0 32.0L272.0 13.0L267.0 5.0L268.0 3.0L271.0 1.0L275.0 5.0L284.0 21.0"/>
+      <path d="M1076.0 1137.0L1089.0 1136.0L1123.0 1128.0L1127.0 1127.0L1128.0 1124.0"/>
+      <path d="M305.0 84.0L306.0 75.0L302.0 66.0L287.0 49.0L281.0 39.0"/>
+      <path d="M1076.0 1135.0L1127.0 1123.0"/>
+      <path d="M305.0 84.0L303.0 82.0L299.0 67.0L288.0 57.0L280.0 43.0L280.0 40.0"/>
+      <path d="M1009.0 1049.0L1026.0 1068.0L1023.0 1069.0L1008.0 1051.0"/>
+      <path d="M442.0 387.0L443.0 395.0L434.0 404.0L421.0 410.0L405.0 414.0"/>
+      <path d="M938.0 1262.0L957.0 1253.0L959.0 1249.0L958.0 1248.0L936.0 1259.0"/>
+      <path d="M714.0 916.0L717.0 914.0L736.0 915.0L734.0 920.0L715.0 918.0"/>
+      <path d="M1157.0 963.0L1165.0 962.0L1201.0 949.0"/>
+      <path d="M1156.0 962.0L1199.0 947.0"/>
+      <path d="M464.0 540.0L461.0 537.0L454.0 522.0L456.0 520.0L457.0 521.0L465.0 539.0"/>
+      <path d="M497.0 597.0L497.0 594.0L477.0 560.0"/>
+      <path d="M475.0 562.0L486.0 584.0L496.0 598.0"/>
+      <path d="M247.0 870.0L251.0 874.0L260.0 878.0L283.0 882.0"/>
+      <path d="M600.0 854.0L587.0 845.0L585.0 848.0L589.0 853.0L599.0 855.0"/>
+      <path d="M538.0 613.0L537.0 623.0L542.0 632.0L541.0 638.0L547.0 644.0"/>
+      <path d="M1236.0 948.0L1241.0 944.0L1266.0 932.0"/>
+      <path d="M359.0 185.0L364.0 218.0"/>
+      <path d="M946.0 1010.0L926.0 1000.0L924.0 1001.0L926.0 1009.0"/>
+      <path d="M220.0 699.0L225.0 681.0L226.0 668.0"/>
+      <path d="M480.0 906.0L450.0 904.0"/>
+      <path d="M224.0 668.0L218.0 697.0"/>
+      <path d="M483.0 422.0L482.0 417.0L478.0 413.0L476.0 407.0L470.0 404.0L472.0 399.0"/>
+      <path d="M1264.0 930.0L1236.0 938.0"/>
+      <path d="M487.0 421.0L487.0 417.0L482.0 406.0L474.0 397.0"/>
+      <path d="M480.0 904.0L476.0 899.0L466.0 899.0L464.0 902.0L461.0 902.0L460.0 900.0"/>
+      <path d="M452.0 386.0L461.0 398.0L471.0 398.0"/>
+      <path d="M286.0 881.0L303.0 880.0L306.0 882.0L307.0 886.0"/>
+      <path d="M306.0 889.0L298.0 888.0L289.0 884.0L286.0 885.0L284.0 883.0"/>
+      <path d="M1125.0 879.0L1111.0 890.0L1107.0 891.0"/>
+      <path d="M1106.0 889.0L1123.0 878.0"/>
+      <path d="M825.0 961.0L806.0 955.0"/>
+      <path d="M1057.0 912.0L1066.0 911.0L1075.0 907.0"/>
+      <path d="M1122.0 978.0L1126.0 980.0L1131.0 979.0L1130.0 977.0L1123.0 976.0"/>
+      <path d="M801.0 1273.0L797.0 1273.0L784.0 1280.0"/>
+      <path d="M1152.0 954.0L1156.0 953.0L1159.0 949.0L1157.0 948.0L1151.0 952.0"/>
+      <path d="M1056.0 911.0L1058.0 909.0L1073.0 905.0"/>
+      <path d="M802.0 1275.0L785.0 1281.0"/>
+      <path d="M372.0 366.0L376.0 366.0L378.0 370.0L376.0 371.0L370.0 368.0"/>
+      <path d="M439.0 381.0L429.0 374.0L427.0 370.0"/>
+      <path d="M805.0 960.0L814.0 965.0L820.0 965.0"/>
+      <path d="M996.0 1040.0L1002.0 1050.0L1006.0 1050.0"/>
+      <path d="M610.0 861.0L613.0 861.0L611.0 849.0"/>
+      <path d="M351.0 358.0L351.0 361.0L353.0 363.0L362.0 365.0"/>
+      <path d="M1124.0 973.0L1137.0 967.0"/>
+    </svg>
+    <div class="texto" style="left:45.04%;top:5.65%;width:5.28%;padding-bottom:calc(5.28% * 42 / 201);--m:url(bio-2026.webp)"></div>
+    <div class="texto" style="left:80.35%;top:5.65%;width:3.60%;padding-bottom:calc(3.60% * 42 / 139);--m:url(bio-titulo.webp)"></div>
+    <div class="texto" style="left:80.35%;top:7.85%;width:16.80%;padding-bottom:calc(16.80% * 42 / 649);--m:url(bio-sub.webp)"></div>
+    <div class="texto" style="left:71.24%;top:15.27%;width:26.05%;padding-bottom:calc(26.05% * 182 / 1006);--m:url(bio-bajada.webp)"></div>
+    <div class="texto" style="left:67.48%;top:40.38%;width:22.28%;padding-bottom:calc(22.28% * 101 / 568);--m:url(bio-plantar.webp)"></div>
+    <div class="texto" style="left:9.77%;top:72.49%;width:20.64%;padding-bottom:calc(20.64% * 137 / 526);--m:url(bio-nota.webp)"></div>
+    <div class="texto" style="left:3.79%;top:3.39%;width:2.90%;padding-bottom:calc(2.90% * 132 / 112);--m:url(carp-marca.webp)"></div>
+    <div class="texto" style="left:84.74%;top:74.50%;width:9.46%;padding-bottom:calc(9.46% * 90 / 365);--m:url(bio-entrada.webp)"></div>
+    <a class="reservar" href="#agenda" aria-label="Reservá tu lugar" style="left:10.20%;top:85.46%;width:15.17%"><i style="--m:url(bio-reservar.webp);--alto:8.874%"></i></a>
+  </aside>
+  <aside class="solapa" id="solapa-pintura" style="--fondo-sol:#789bb1;--tinta-sol:#fcfcfc;--trazo-sol:#fcfcfc">
+    <svg class="firulete" aria-hidden="true" style="left:5.81%;top:12.22%;width:84.95%;height:69.37%" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 980" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" preserveAspectRatio="none">
+      <path d="M23.0 79.0L40.0 104.0L87.0 165.0L180.0 273.0L209.0 303.0L228.0 319.0L242.0 335.0L259.0 344.0"/>
+      <path d="M308.0 377.0L274.0 347.0L235.0 303.0L226.0 291.0L230.0 288.0L227.0 283.0L205.0 260.0L204.0 256.0L209.0 255.0L223.0 266.0L253.0 305.0"/>
+      <path d="M118.0 304.0L148.0 362.0L167.0 390.0L198.0 429.0L235.0 467.0L249.0 470.0L251.0 468.0L251.0 465.0L248.0 457.0"/>
+      <path d="M414.0 451.0L433.0 458.0L443.0 464.0L498.0 509.0L558.0 544.0L600.0 571.0"/>
+      <path d="M91.0 160.0L187.0 270.0L220.0 300.0"/>
+      <path d="M472.0 470.0L458.0 467.0L457.0 468.0L460.0 471.0L483.0 482.0L515.0 505.0L560.0 530.0L606.0 552.0"/>
+      <path d="M254.0 307.0L276.0 336.0L339.0 401.0L355.0 413.0L381.0 428.0"/>
+      <path d="M88.0 135.0L147.0 186.0L175.0 214.0L190.0 232.0L195.0 235.0L196.0 234.0L193.0 227.0"/>
+      <path d="M386.0 439.0L365.0 427.0L363.0 428.0L370.0 435.0L457.0 501.0"/>
+      <path d="M219.0 302.0L218.0 304.0L226.0 312.0L269.0 346.0L294.0 370.0L309.0 381.0L310.0 378.0"/>
+      <path d="M614.0 622.0L595.0 606.0L599.0 601.0L638.0 628.0L645.0 636.0L641.0 637.0L636.0 635.0L614.0 622.0"/>
+      <path d="M90.0 158.0L55.0 115.0L19.0 59.0"/>
+      <path d="M1350.0 622.0L1377.0 636.0L1396.0 651.0L1438.0 696.0L1440.0 700.0"/>
+      <path d="M566.0 542.0L588.0 559.0L661.0 600.0"/>
+      <path d="M697.0 619.0L746.0 645.0L792.0 673.0"/>
+      <path d="M1095.0 757.0L1102.0 752.0L1095.0 744.0L1062.0 717.0L1026.0 692.0"/>
+      <path d="M963.0 639.0L879.0 583.0"/>
+      <path d="M588.0 609.0L670.0 667.0"/>
+      <path d="M1092.0 599.0L1132.0 631.0L1166.0 664.0"/>
+      <path d="M661.0 664.0L626.0 644.0L590.0 620.0"/>
+      <path d="M1143.0 787.0L1124.0 768.0L1112.0 759.0L1108.0 760.0L1134.0 786.0"/>
+      <path d="M114.0 144.0L143.0 170.0L173.0 200.0"/>
+      <path d="M423.0 421.0L433.0 435.0L447.0 448.0L466.0 457.0L488.0 464.0"/>
+      <path d="M894.0 773.0L867.0 755.0L825.0 732.0"/>
+      <path d="M116.0 298.0L124.0 305.0L162.0 363.0"/>
+      <path d="M938.0 473.0L981.0 492.0L998.0 503.0L995.0 504.0L987.0 499.0"/>
+      <path d="M1497.0 577.0L1481.0 561.0L1478.0 555.0L1479.0 554.0L1487.0 558.0L1506.0 580.0L1510.0 589.0"/>
+      <path d="M346.0 360.0L322.0 326.0L304.0 294.0"/>
+      <path d="M491.0 461.0L457.0 445.0L438.0 432.0L425.0 420.0"/>
+      <path d="M965.0 640.0L990.0 660.0L1024.0 691.0"/>
+      <path d="M210.0 427.0L193.0 407.0L163.0 365.0"/>
+      <path d="M551.0 402.0L532.0 394.0L506.0 375.0L485.0 366.0"/>
+      <path d="M810.0 724.0L744.0 688.0"/>
+      <path d="M656.0 927.0L640.0 902.0L619.0 863.0"/>
+      <path d="M1349.0 623.0L1400.0 674.0"/>
+      <path d="M1070.0 686.0L1015.0 649.0"/>
+      <path d="M312.0 396.0L327.0 408.0L350.0 431.0L353.0 432.0L359.0 440.0"/>
+      <path d="M211.0 429.0L233.0 452.0L233.0 442.0L237.0 439.0L240.0 440.0L243.0 444.0L245.0 452.0"/>
+      <path d="M1332.0 848.0L1395.0 848.0"/>
+      <path d="M955.0 616.0L946.0 612.0L927.0 598.0L902.0 583.0"/>
+      <path d="M1067.0 702.0L1078.0 715.0L1104.0 740.0L1106.0 744.0L1104.0 748.0"/>
+      <path d="M1004.0 820.0L989.0 816.0L967.0 804.0L965.0 802.0L966.0 801.0L983.0 802.0"/>
+      <path d="M459.0 512.0L448.0 506.0L410.0 475.0"/>
+      <path d="M326.0 319.0L361.0 369.0"/>
+      <path d="M1184.0 825.0L1159.0 802.0L1155.0 795.0L1164.0 789.0L1162.0 787.0L1157.0 787.0"/>
+      <path d="M1170.0 678.0L1168.0 684.0L1158.0 696.0L1158.0 704.0L1160.0 705.0L1170.0 697.0L1177.0 685.0"/>
+      <path d="M408.0 474.0L373.0 448.0L369.0 454.0L369.0 462.0"/>
+      <path d="M435.0 231.0L413.0 274.0L410.0 284.0"/>
+      <path d="M530.0 561.0L522.0 554.0L523.0 551.0L526.0 551.0L534.0 556.0L544.0 566.0L545.0 568.0L543.0 569.0L532.0 562.0"/>
+      <path d="M576.0 601.0L565.0 593.0L562.0 593.0L559.0 596.0L588.0 619.0"/>
+      <path d="M424.0 344.0L427.0 341.0L476.0 362.0"/>
+      <path d="M584.0 596.0L579.0 597.0L560.0 584.0L555.0 579.0L559.0 576.0L567.0 579.0L570.0 582.0"/>
+      <path d="M97.0 25.0L110.0 37.0L113.0 37.0L112.0 33.0L101.0 23.0L90.0 17.0"/>
+      <path d="M758.0 710.0L724.0 687.0L720.0 683.0L720.0 680.0L722.0 679.0"/>
+      <path d="M706.0 676.0L693.0 668.0L685.0 666.0L673.0 658.0L671.0 656.0L672.0 652.0L678.0 655.0"/>
+      <path d="M1117.0 609.0L1138.0 624.0L1157.0 641.0"/>
+      <path d="M1173.0 830.0L1157.0 808.0L1145.0 796.0L1140.0 795.0"/>
+      <path d="M301.0 275.0L325.0 317.0"/>
+      <path d="M1119.0 749.0L1142.0 733.0L1149.0 734.0L1161.0 739.0"/>
+      <path d="M1055.0 694.0L1049.0 693.0L1018.0 668.0"/>
+      <path d="M641.0 596.0L602.0 572.0"/>
+      <path d="M788.0 726.0L829.0 746.0"/>
+      <path d="M1056.0 693.0L1037.0 678.0L1019.0 667.0"/>
+      <path d="M1186.0 862.0L1183.0 872.0L1175.0 880.0L1163.0 888.0L1172.0 889.0"/>
+      <path d="M400.0 287.0L407.0 269.0L420.0 248.0"/>
+      <path d="M375.0 407.0L374.0 401.0L376.0 400.0L390.0 420.0L398.0 426.0"/>
+      <path d="M643.0 922.0L657.0 945.0L667.0 957.0"/>
+      <path d="M1432.0 735.0L1432.0 745.0L1435.0 748.0L1440.0 745.0L1441.0 738.0L1439.0 732.0L1437.0 730.0L1434.0 730.0L1433.0 733.0"/>
+      <path d="M657.0 929.0L678.0 965.0"/>
+      <path d="M453.0 192.0L464.0 169.0L464.0 166.0L461.0 165.0L455.0 173.0"/>
+      <path d="M1494.0 617.0L1503.0 617.0L1505.0 615.0L1504.0 611.0L1489.0 611.0L1486.0 613.0L1491.0 616.0"/>
+      <path d="M899.0 457.0L936.0 473.0"/>
+      <path d="M544.0 478.0L528.0 476.0L504.0 477.0"/>
+      <path d="M1070.0 883.0L1061.0 879.0L1058.0 876.0L1059.0 875.0L1069.0 876.0L1076.0 879.0L1082.0 877.0"/>
+      <path d="M866.0 563.0L879.0 569.0L900.0 582.0"/>
+      <path d="M1310.0 749.0L1271.0 748.0"/>
+      <path d="M402.0 426.0L402.0 422.0L399.0 416.0L385.0 404.0L381.0 396.0"/>
+      <path d="M618.0 564.0L584.0 547.0"/>
+      <path d="M440.0 452.0L422.0 436.0L419.0 436.0L418.0 438.0L423.0 444.0"/>
+      <path d="M760.0 300.0L793.0 317.0"/>
+      <path d="M278.0 245.0L295.0 278.0"/>
+      <path d="M1280.0 823.0L1243.0 823.0"/>
+      <path d="M277.0 243.0L266.0 224.0L267.0 220.0L274.0 228.0"/>
+      <path d="M1105.0 750.0L1133.0 730.0L1133.0 728.0"/>
+      <path d="M754.0 661.0L784.0 673.0L788.0 673.0"/>
+      <path d="M663.0 601.0L695.0 618.0"/>
+      <path d="M309.0 394.0L282.0 370.0"/>
+      <path d="M1442.0 849.0L1478.0 849.0"/>
+      <path d="M1261.0 759.0L1276.0 761.0L1296.0 756.0"/>
+      <path d="M1160.0 897.0L1151.0 901.0L1140.0 901.0L1126.0 898.0"/>
+      <path d="M461.0 513.0L473.0 520.0L474.0 519.0L461.0 504.0"/>
+      <path d="M426.0 345.0L458.0 359.0"/>
+      <path d="M368.0 386.0L372.0 394.0L369.0 412.0L371.0 413.0L375.0 410.0"/>
+      <path d="M1287.0 822.0L1303.0 822.0L1321.0 819.0"/>
+      <path d="M831.0 747.0L862.0 761.0"/>
+      <path d="M1364.0 841.0L1354.0 837.0L1331.0 838.0"/>
+      <path d="M1111.0 720.0L1096.0 715.0L1080.0 707.0"/>
+      <path d="M549.0 406.0L518.0 393.0"/>
+      <path d="M721.0 640.0L727.0 643.0L735.0 653.0L748.0 658.0"/>
+      <path d="M806.0 322.0L828.0 330.0L838.0 330.0"/>
+      <path d="M1405.0 679.0L1427.0 704.0"/>
+      <path d="M1042.0 832.0L1074.0 841.0"/>
+      <path d="M680.0 656.0L690.0 661.0L707.0 675.0"/>
+      <path d="M1086.0 762.0L1067.0 772.0L1056.0 775.0"/>
+      <path d="M1157.0 887.0L1139.0 889.0L1125.0 886.0"/>
+      <path d="M986.0 631.0L972.0 623.0L957.0 617.0"/>
+      <path d="M993.0 787.0L997.0 788.0L991.0 794.0L993.0 797.0L1008.0 800.0"/>
+      <path d="M300.0 273.0L285.0 246.0"/>
+      <path d="M908.0 467.0L880.0 454.0"/>
+      <path d="M1162.0 826.0L1163.0 830.0L1160.0 833.0L1138.0 829.0"/>
+      <path d="M261.0 345.0L273.0 356.0L281.0 368.0"/>
+      <path d="M1517.0 838.0L1547.0 835.0"/>
+      <path d="M363.0 480.0L365.0 510.0"/>
+      <path d="M1196.0 839.0L1191.0 840.0L1187.0 845.0L1174.0 832.0"/>
+      <path d="M988.0 632.0L1013.0 648.0"/>
+      <path d="M786.0 725.0L760.0 711.0"/>
+      <path d="M493.0 461.0L508.0 467.0L521.0 470.0"/>
+      <path d="M192.0 225.0L188.0 218.0L174.0 202.0"/>
+      <path d="M62.0 166.0L65.0 172.0L60.0 177.0L55.0 171.0L54.0 164.0"/>
+      <path d="M847.0 555.0L843.0 553.0L839.0 554.0L855.0 566.0"/>
+      <path d="M18.0 1.0L20.0 3.0L11.0 10.0L8.0 9.0L7.0 6.0L13.0 1.0"/>
+      <path d="M409.0 404.0L390.0 383.0"/>
+      <path d="M1085.0 694.0L1111.0 705.0"/>
+      <path d="M1063.0 801.0L1091.0 799.0"/>
+      <path d="M409.0 286.0L405.0 295.0L401.0 299.0L398.0 298.0L399.0 289.0"/>
+      <path d="M1512.0 596.0L1510.0 599.0L1506.0 596.0L1503.0 587.0L1498.0 579.0"/>
+      <path d="M1161.0 824.0L1157.0 821.0L1149.0 822.0L1135.0 819.0"/>
+      <path d="M466.0 363.0L491.0 374.0"/>
+      <path d="M650.0 601.0L673.0 615.0"/>
+      <path d="M347.0 362.0L358.0 377.0L362.0 376.0L363.0 372.0"/>
+      <path d="M412.0 451.0L395.0 445.0L388.0 440.0"/>
+      <path d="M1162.0 645.0L1171.0 655.0L1177.0 666.0"/>
+      <path d="M696.0 628.0L708.0 635.0L719.0 639.0"/>
+      <path d="M608.0 553.0L631.0 564.0"/>
+      <path d="M1464.0 841.0L1489.0 840.0"/>
+      <path d="M375.0 518.0L377.0 542.0"/>
+      <path d="M1405.0 792.0L1419.0 781.0L1419.0 775.0"/>
+      <path d="M1009.0 810.0L1032.0 816.0"/>
+      <path d="M1058.0 811.0L1081.0 816.0"/>
+      <path d="M75.0 206.0L67.0 195.0L65.0 197.0L66.0 204.0"/>
+      <path d="M1187.0 730.0L1209.0 737.0"/>
+      <path d="M1271.0 813.0L1248.0 813.0"/>
+      <path d="M1099.0 762.0L1089.0 769.0L1079.0 773.0"/>
+      <path d="M426.0 234.0L435.0 213.0"/>
+      <path d="M628.0 569.0L649.0 578.0"/>
+      <path d="M1097.0 819.0L1119.0 824.0"/>
+      <path d="M1428.0 712.0L1432.0 717.0L1435.0 717.0L1439.0 713.0L1441.0 706.0"/>
+      <path d="M393.0 367.0L394.0 370.0L392.0 373.0L383.0 370.0L382.0 376.0"/>
+      <path d="M658.0 578.0L639.0 568.0"/>
+      <path d="M1131.0 788.0L1125.0 790.0L1128.0 794.0L1138.0 794.0"/>
+      <path d="M1133.0 713.0L1153.0 720.0"/>
+      <path d="M402.0 438.0L422.0 445.0"/>
+      <path d="M1299.0 844.0L1278.0 842.0"/>
+      <path d="M1512.0 838.0L1491.0 839.0"/>
+      <path d="M1031.0 579.0L1050.0 588.0"/>
+      <path d="M1276.0 841.0L1255.0 840.0"/>
+      <path d="M69.0 211.0L73.0 220.0L79.0 219.0L79.0 214.0"/>
+      <path d="M681.0 975.0L668.0 959.0"/>
+      <path d="M375.0 596.0L380.0 616.0"/>
+      <path d="M632.0 902.0L642.0 920.0"/>
+      <path d="M112.0 143.0L104.0 137.0L94.0 134.0"/>
+      <path d="M1057.0 800.0L1049.0 797.0L1046.0 794.0L1046.0 790.0L1049.0 788.0"/>
+      <path d="M9.0 39.0L10.0 44.0L18.0 57.0"/>
+      <path d="M941.0 788.0L958.0 799.0"/>
+      <path d="M1041.0 575.0L1060.0 582.0"/>
+      <path d="M953.0 486.0L972.0 493.0"/>
+      <path d="M945.0 797.0L927.0 788.0"/>
+      <path d="M742.0 687.0L724.0 678.0"/>
+      <path d="M1207.0 828.0L1187.0 826.0"/>
+      <path d="M1327.0 838.0L1307.0 838.0"/>
+      <path d="M402.0 390.0L395.0 381.0L391.0 379.0L389.0 379.0L389.0 381.0"/>
+      <path d="M896.0 761.0L893.0 762.0L893.0 765.0L905.0 771.0"/>
+      <path d="M394.0 314.0L391.0 318.0L387.0 332.0"/>
+      <path d="M1038.0 778.0L1019.0 781.0"/>
+      <path d="M1386.0 802.0L1403.0 793.0"/>
+      <path d="M1221.0 820.0L1240.0 822.0"/>
+      <path d="M392.0 365.0L388.0 361.0L386.0 356.0L387.0 348.0"/>
+      <path d="M1275.0 812.0L1294.0 811.0"/>
+      <path d="M372.0 476.0L373.0 495.0"/>
+      <path d="M1253.0 839.0L1234.0 838.0"/>
+      <path d="M1094.0 847.0L1076.0 841.0"/>
+      <path d="M1090.0 877.0L1108.0 883.0"/>
+      <path d="M506.0 382.0L503.0 384.0L516.0 392.0"/>
+      <path d="M624.0 886.0L616.0 869.0"/>
+      <path d="M482.0 466.0L464.0 461.0"/>
+      <path d="M1550.0 835.0L1568.0 832.0"/>
+      <path d="M1074.0 885.0L1082.0 889.0L1091.0 891.0"/>
+      <path d="M12.0 62.0L22.0 77.0"/>
+      <path d="M436.0 229.0L444.0 213.0"/>
+      <path d="M1076.0 586.0L1092.0 594.0"/>
+      <path d="M1597.0 832.0L1580.0 836.0"/>
+      <path d="M567.0 414.0L551.0 407.0"/>
+      <path d="M370.0 566.0L368.0 551.0L369.0 549.0"/>
+      <path d="M1059.0 590.0L1076.0 593.0"/>
+      <path d="M1302.0 838.0L1285.0 837.0"/>
+      <path d="M375.0 514.0L374.0 497.0"/>
+      <path d="M1457.0 842.0L1440.0 842.0"/>
+      <path d="M1101.0 599.0L1115.0 608.0"/>
+      <path d="M275.0 230.0L284.0 244.0"/>
+      <path d="M1186.0 882.0L1193.0 875.0L1196.0 869.0"/>
+      <path d="M978.0 782.0L974.0 784.0L974.0 787.0L983.0 788.0"/>
+      <path d="M378.0 360.0L381.0 350.0L381.0 344.0"/>
+      <path d="M372.0 578.0L375.0 594.0"/>
+      <path d="M561.0 478.0L545.0 475.0"/>
+      <path d="M925.0 474.0L910.0 468.0"/>
+      <path d="M923.0 770.0L938.0 776.0"/>
+      <path d="M603.0 421.0L588.0 415.0"/>
+      <path d="M1327.0 807.0L1311.0 809.0"/>
+      <path d="M992.0 804.0L997.0 807.0L1007.0 809.0"/>
+      <path d="M940.0 777.0L954.0 783.0"/>
+      <path d="M1177.0 668.0L1177.0 683.0"/>
+      <path d="M29.0 0.0L44.0 0.0"/>
+      <path d="M1326.0 756.0L1334.0 754.0L1328.0 751.0"/>
+      <path d="M1074.0 830.0L1060.0 825.0"/>
+      <path d="M1155.0 721.0L1169.0 725.0"/>
+      <path d="M1040.0 778.0L1054.0 775.0"/>
+      <path d="M506.0 381.0L493.0 375.0"/>
+      <path d="M1029.0 578.0L1028.0 576.0L1032.0 573.0L1039.0 574.0"/>
+      <path d="M238.0 165.0L237.0 154.0L240.0 153.0"/>
+      <path d="M1258.0 746.0L1244.0 744.0"/>
+      <path d="M368.0 546.0L367.0 532.0"/>
+      <path d="M1425.0 848.0L1439.0 848.0"/>
+    </svg>
+    <div class="texto" style="left:45.12%;top:5.71%;width:5.19%;padding-bottom:calc(5.19% * 42 / 201);--m:url(pin-2026.webp)"></div>
+    <div class="texto" style="left:81.72%;top:5.22%;width:6.62%;padding-bottom:calc(6.62% * 43 / 164);--m:url(pin-titulo.webp)"></div>
+    <div class="texto" style="left:82.49%;top:7.86%;width:12.58%;padding-bottom:calc(12.58% * 42 / 487);--m:url(pin-sub.webp)"></div>
+    <div class="texto" style="left:74.58%;top:14.10%;width:21.13%;padding-bottom:calc(21.13% * 187 / 818);--m:url(pin-bajada.webp)"></div>
+    <div class="texto" style="left:66.87%;top:40.26%;width:21.75%;padding-bottom:calc(21.75% * 110 / 539);--m:url(pin-pintar.webp)"></div>
+    <div class="texto" style="left:9.28%;top:72.34%;width:21.67%;padding-bottom:calc(21.67% * 140 / 537);--m:url(pin-nota.webp)"></div>
+    <div class="texto" style="left:3.79%;top:3.39%;width:2.90%;padding-bottom:calc(2.90% * 132 / 112);--m:url(carp-marca.webp)"></div>
+    <div class="texto" style="left:84.75%;top:74.50%;width:9.58%;padding-bottom:calc(9.58% * 90 / 371);--m:url(pin-entrada.webp)"></div>
+    <a class="reservar" href="#agenda" aria-label="Reservá tu lugar" style="left:10.25%;top:85.47%;width:15.94%"><i style="--m:url(pin-reservar.webp);--alto:8.428%"></i></a>
+  </aside>
+</section>
+
+<!-- ══════════════ AGENDA ══════════════ -->
+<section class="pliego pagina" id="agenda" style="background:var(--niebla-200)">
+  <div class="marco-ag">
+    <canvas class="peces" id="ascii6" aria-hidden="true"></canvas>
+    <p class="rot-ag">_ agenda</p>
+    <div class="fecha-ag"><button class="atras" type="button" aria-label="Día anterior">&lt;</button><span class="dia-ag">Lunes 7, 2026</span><button class="adelante" type="button" aria-label="Día siguiente">&gt;</button></div>
+    <ol class="horarios" aria-label="Horarios del día"></ol>
+    <p class="aviso-ag" aria-live="polite"></p>
+    <button class="mas-ag" type="button">Más horarios</button>
+  </div>
+</section>
+
+<!-- ══════════════ SOY VECINO ══════════════ -->
+
+
+<script src="trazos.js"></script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+
+/* ---------- contornos ---------- */
+function makeNoise(seed){
+  const p = new Uint8Array(512); let s = seed >>> 0;
+  const rnd = () => (s = (s*1664525 + 1013904223) >>> 0) / 4294967296;
+  const perm = [...Array(256).keys()];
+  for (let i=255;i>0;i--){ const j=(rnd()*(i+1))|0; [perm[i],perm[j]]=[perm[j],perm[i]]; }
+  for (let i=0;i<512;i++) p[i]=perm[i&255];
+  const fade = t => t*t*(3-2*t), hash = (x,y) => p[(p[x&255]+y)&255]/255;
+  function val(x,y){
+    const xi=Math.floor(x), yi=Math.floor(y), xf=x-xi, yf=y-yi;
+    const u=fade(xf), v=fade(yf);
+    const a=hash(xi,yi), b=hash(xi+1,yi), c=hash(xi,yi+1), d=hash(xi+1,yi+1);
+    return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v;
+  }
+  return (x,y) => { let t=0,amp=1,f=1,n=0;
+    for(let o=0;o<4;o++){ t+=val(x*f,y*f)*amp; n+=amp; amp*=.5; f*=2.05; } return t/n; };
+}
+function contourPaths(w,h,seed,levels,cell,scale){
+  const noise = makeNoise(seed);
+  const cols=Math.ceil(w/cell)+1, rows=Math.ceil(h/cell)+1;
+  const g=new Float32Array(cols*rows);
+  for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) g[j*cols+i]=noise(i*cell/scale, j*cell/scale);
+  const at=(i,j)=>g[j*cols+i], out=[];
+  for(const lv of levels){
+    let d="";
+    for(let j=0;j<rows-1;j++) for(let i=0;i<cols-1;i++){
+      const x=i*cell, y=j*cell;
+      const tl=at(i,j), tr=at(i+1,j), br=at(i+1,j+1), bl=at(i,j+1);
+      let idx=0; if(tl>lv)idx|=8; if(tr>lv)idx|=4; if(br>lv)idx|=2; if(bl>lv)idx|=1;
+      if(idx===0||idx===15) continue;
+      const ip=(a,b)=>(lv-a)/(b-a);
+      const T=()=>[x+cell*ip(tl,tr),y], R=()=>[x+cell,y+cell*ip(tr,br)];
+      const B=()=>[x+cell*ip(bl,br),y+cell], L=()=>[x,y+cell*ip(tl,bl)];
+      const seg=(a,b)=>{ d+=`M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`; };
+      switch(idx){
+        case 1: case 14: seg(L(),B()); break; case 2: case 13: seg(B(),R()); break;
+        case 3: case 12: seg(L(),R()); break; case 4: case 11: seg(T(),R()); break;
+        case 6: case  9: seg(T(),B()); break; case 7: case  8: seg(L(),T()); break;
+        case 5: seg(L(),T()); seg(B(),R()); break;
+        case 10: seg(L(),B()); seg(T(),R()); break;
+      }
+    }
+    if(d) out.push(d);
+  }
+  return out;
+}
+document.querySelectorAll(".pliego").forEach(pl => {
+  if (!pl.dataset.seed) return;              /* la portada usa el campo ASCII */
+  const svg = document.createElementNS(NS,"svg");
+  svg.setAttribute("class","contours");
+  svg.setAttribute("viewBox","0 0 1440 900");
+  svg.setAttribute("preserveAspectRatio","xMidYMid slice");
+  contourPaths(1440,900,+pl.dataset.seed,[0.38,0.47,0.56,0.65],10,165).forEach((d,i)=>{
+    const p=document.createElementNS(NS,"path");
+    p.setAttribute("d",d); p.setAttribute("stroke",pl.dataset.stroke);
+    p.setAttribute("stroke-width","0.6");
+    p.setAttribute("stroke-opacity",(+pl.dataset.op*(i%2?.6:1)).toFixed(2));
+    svg.appendChild(p);
+  });
+  pl.prepend(svg);
+});
+
+/* ---------- nudos y marca ---------- */
+function pathsDe(key){
+  const t = window.TRAZOS && window.TRAZOS[key];
+  if(!t) return null;
+  const svg=document.createElementNS(NS,"svg");
+  svg.setAttribute("viewBox",t.viewBox);
+  svg.setAttribute("preserveAspectRatio","xMidYMid meet");
+  svg.setAttribute("fill","none");
+  t.d.forEach(d=>{ const p=document.createElementNS(NS,"path");
+    p.setAttribute("d",d); p.setAttribute("pathLength","1"); svg.appendChild(p); });
+  return svg;
+}
+document.querySelectorAll("[data-nudo]").forEach(el=>{ const s=pathsDe(el.dataset.nudo); if(s) el.appendChild(s); });
+document.querySelectorAll("[data-marca]").forEach(h=>{
+  const t=window.TRAZOS && window.TRAZOS.marca; if(!t) return;
+  t.d.forEach(d=>{ const p=document.createElementNS(NS,"path"); p.setAttribute("d",d); h.appendChild(p); });
+});
+
+/* ---------- revelado ---------- */
+const porRevelar = [...document.querySelectorAll(".rise, .nudo")];
+
+/* #todo revela la página entera sin transición: sirve para revisar la composición */
+if (location.hash === "#todo"){
+  document.documentElement.classList.remove("js");
+  porRevelar.forEach(el => el.classList.add("vista", "drawn"));
+}
+
+const io = new IntersectionObserver(es => {
+  es.forEach(e => { if(!e.isIntersecting) return;
+    e.target.classList.add("vista","drawn"); io.unobserve(e.target); });
+}, { rootMargin: "-8% 0px -8% 0px" });
+porRevelar.forEach(el => io.observe(el));
+setTimeout(() => porRevelar.forEach(el => el.classList.add("vista","drawn")), 2600);
+
+/* ---------- parallax ---------- */
+const capas = [...document.querySelectorAll(".pliego")].map(pl => ({
+  pl, c: pl.querySelector(".contours"), n: [...pl.querySelectorAll(".nudo")]
+}));
+const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let ticking = false;
+function alScroll(){
+  if (quieto) return;
+  const vh = innerHeight;
+  for (const x of capas){
+    const r = x.pl.getBoundingClientRect();
+    if (r.bottom < -300 || r.top > vh + 300) continue;
+    const c = (r.top + r.height/2 - vh/2) / vh;
+    if (x.c) x.c.style.transform = `translate3d(0,${(c*40).toFixed(1)}px,0)`;
+    x.n.forEach((n,i) => { n.style.transform = `translate3d(0,${(c*(i%2?-26:20)).toFixed(1)}px,0)`; });
+  }
+  ticking = false;
+}
+addEventListener("scroll", () => { if(!ticking){ ticking = true; requestAnimationFrame(alScroll); } }, { passive:true });
+addEventListener("resize", alScroll);
+alScroll();
+
+/* ════════════════════════════════════════════════════════════
+   MENÚ — las solapas se sueltan del trazo, de a una
+   ════════════════════════════════════════════════════════════ */
+(function(){
+  const btn = document.getElementById("menu");
+  const nav = document.getElementById("menu-nav");
+  if (!btn || !nav) return;
+  const items = [...nav.children];
+  const PASO = 70;
+
+  function demoras(abriendo){
+    items.forEach((a, i) => {
+      const k = abriendo ? i : (items.length - 1 - i);
+      const d = k * PASO;
+      a.style.transitionDelay = d + "ms, " + d + "ms, " + (abriendo ? "0ms" : (d + 420) + "ms");
+    });
+  }
+  function abrir(v){
+    demoras(v);
+    nav.classList.toggle("abierto", v);
+    btn.setAttribute("aria-expanded", v ? "true" : "false");
+  }
+  btn.addEventListener("click", e => {
+    e.stopPropagation();
+    abrir(btn.getAttribute("aria-expanded") !== "true");
+  });
+  nav.addEventListener("click", () => abrir(false));
+  document.addEventListener("click", () => {
+    if (btn.getAttribute("aria-expanded") === "true") abrir(false);
+  });
+  addEventListener("keydown", e => { if (e.key === "Escape") abrir(false); });
+})();
+
+/* ════════════════════════════════════════════════════════════
+   Las frases siguen el avance de la sección por la pantalla.
+   Es reversible: al subir se apagan en orden inverso, y al bajar
+   vuelven a encenderse. Siempre, no sólo la primera vez.
+   ════════════════════════════════════════════════════════════ */
+(function(){
+  const sec = document.getElementById("que-es");
+  const frases = [...document.querySelectorAll("#que-es .frase")];
+  if (!sec || !frases.length) return;
+
+  if (location.hash === "#todo" || matchMedia("(prefers-reduced-motion: reduce)").matches){
+    frases.forEach(f => f.classList.add("vista"));
+    return;
+  }
+
+  const UMBRAL = [0.20, 0.27, 0.34, 0.41, 0.48, 0.57];
+  let pendiente = false;
+
+  function revisar(){
+    pendiente = false;
+    const r = sec.getBoundingClientRect();
+    const vh = innerHeight || document.documentElement.clientHeight;
+    const p = (vh - r.top) / (vh + r.height);
+    for (let i = 0; i < frases.length; i++){
+      frases[i].classList.toggle("vista", p >= UMBRAL[i]);
+    }
+  }
+  function activar(){
+    if (pendiente) return;
+    pendiente = true;
+    requestAnimationFrame(revisar);
+  }
+
+  addEventListener("scroll", activar, { passive:true });
+  addEventListener("resize", activar);
+  revisar();
+})();
+
+/* ── el menú lleva a páginas propias ──────────────────────────────── */
+(function(){
+  const RUTAS = { "#actividades":"paseo-piezas", "#agenda":"agenda" };
+  const paginas = [...document.querySelectorAll(".pagina")];
+  if (!paginas.length) return;
+
+  function ir(primera){
+    const destino = RUTAS[location.hash] || null;
+    paginas.forEach(s => s.classList.toggle("activa", destino !== null && s.id === destino));
+    document.documentElement.classList.toggle("en-pagina", destino !== null);
+    const viva = destino !== null && document.getElementById(destino);
+    if (viva && viva.hasAttribute("data-oscuro")) document.documentElement.dataset.fondo = "oscuro";
+    else document.documentElement.removeAttribute("data-fondo");
+    if (!primera) scrollTo(0, 0);
+    /* las secciones ocultas miden cero: al mostrarse hay que remedirlas */
+    requestAnimationFrame(() => dispatchEvent(new Event("resize")));
+    /* el fondo del documento sigue al de la página, para que no asome
+       la hoja de abajo cuando la pantalla es más alta que la sección */
+    const activa = destino !== null && document.getElementById(destino);
+    document.body.style.background = activa
+      ? getComputedStyle(activa).backgroundColor : "";
+  }
+  addEventListener("hashchange", () => ir(false));
+  ir(true);
+})();
+
+/* ── el firulete de La Cubierta se dibuja solo ─────────────────────
+   Largos reales con getTotalLength(), así sigue andando si cambian los trazos.
+   Todo con la Web Animations API: se puede interrumpir, no son keyframes. */
+document.querySelectorAll(".firulete").forEach(svg => {
+  const solapa = svg.closest(".solapa") || svg.parentElement;
+  const trazos = [...svg.querySelectorAll("path")];
+  const textos = [...solapa.querySelectorAll(".texto, .reservar")];
+  if (!trazos.length) return;
+
+  const CURVA  = "cubic-bezier(0.77, 0, 0.175, 1)";
+  const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let vivas = [], relojes = [];
+  function mostrarTexto(desde, suave){
+    relojes.forEach(clearTimeout); relojes = [];
+    textos.forEach((t, i) => {
+      const dur = suave ? 420 : 520;
+      const a = t.animate(
+        suave ? [{opacity:0}, {opacity:1}]
+              : [{opacity:0, transform:"translateY(8px)"}, {opacity:1, transform:"none"}],
+        { duration:dur, delay:desde + i*50, easing:CURVA, fill:"both" }
+      );
+      vivas.push(a);
+      relojes.push(setTimeout(() => t.classList.add("visto"), desde + i*50 + dur));
+    });
+  }
+
+  if (quieto){                       /* los trazos ya aparecen dibujados */
+    mostrarTexto(0, true);
+    return;
+  }
+
+  /* los largos: uno por trazo, medidos del path real */
+  const largos = trazos.map(t => t.getTotalLength());
+  const lmin = Math.min(...largos), lmax = Math.max(...largos);
+  trazos.forEach((t, i) => {
+    t.style.strokeDasharray  = largos[i];
+    t.style.strokeDashoffset = largos[i];
+  });
+
+  /* 97 trazos a 100 ms uno de otro serían 10 s: los agrupamos en 12 tandas
+     y el escalonado de 100 ms corre entre tandas, no entre trazos */
+  const TANDAS = 12, PASO = 100;
+  const porTanda = Math.ceil(trazos.length / TANDAS);
+  let finTrazos = 0;            /* las animaciones en curso viven en vivas, arriba */
+
+  function dibujar(){
+    /* si se reabre a mitad de camino, se corta y se arranca de nuevo */
+    vivas.forEach(a => a.cancel());
+    vivas = [];
+    finTrazos = 0;
+    textos.forEach(t => t.classList.remove("visto"));
+    trazos.forEach((t, i) => {
+      const L = largos[i];
+      const k = lmax > lmin ? (L - lmin) / (lmax - lmin) : 0;
+      const dur   = 1200 + k*600;                 /* 1200–1800 ms */
+      const atras = Math.floor(i / porTanda) * PASO;
+      finTrazos = Math.max(finTrazos, atras + dur);
+      vivas.push(t.animate([{strokeDashoffset:L}, {strokeDashoffset:0}],
+                { duration:dur, delay:atras, easing:CURVA, fill:"both" }));
+    });
+    mostrarTexto(Math.round(finTrazos*0.45), false);   /* el texto entra con los trazos por la mitad */
+  }
+
+  /* se redibuja cada vez que la solapa entra, no sólo la primera */
+  let dentro = false;
+  const io = new IntersectionObserver(e => {
+    const visible = e[0].isIntersecting;
+    if (visible === dentro) return;
+    dentro = visible;
+    if (visible) dibujar();
+  }, { threshold: 0.25 });
+  io.observe(svg);
+});
+
+/* ── agenda: franjas, confirmación, más horarios y cambio de día ──── */
+(function(){
+  const hoja = document.getElementById("agenda");
+  if (!hoja) return;
+  const lista  = hoja.querySelector(".horarios");
+  const aviso  = hoja.querySelector(".aviso-ag");
+  const btnMas = hoja.querySelector(".mas-ag");
+  const txtDia = hoja.querySelector(".dia-ag");
+
+  /* el día base es tu frame, tal cual */
+  const BASE = [
+    ["9:00 am",  "Calado",      "calado",   "Invitado_ Mariano Junio", 11],
+    ["9:00 am",  "Veda",        "veda",     "ACUMAR",                  20],
+    ["9:00 am",  "Escora",      "escora",   "Museo Quinquela",         12],
+    ["11:00 am", "Calado",      "calado",   "Casa Museo de la Ribera", 13],
+    ["11:00 am", "Veda",        "veda",     "ACUMAR",                  10],
+    ["11:00 am", "Escora",      "escora",   "Museo Quinquela",         19],
+    ["13:00 pm", "Calado",      "calado",   "Casa Museo de la Ribera", 13],
+    ["13:00 pm", "Veda",        "veda",     "ACUMAR",                  10],
+    ["13:00 pm", "Escora",      "escora",   "Museo Quinquela",         19],
+    ["15:00 pm", "La Cubierta", "cubierta", "Museo Quinquela",         16],
+    ["15:00 pm", "Calado",      "calado",   "Casa Museo de la Ribera", 13],
+    ["15:00 pm", "Veda",        "veda",     "ACUMAR",                  10],
+    ["15:00 pm", "Escora",      "escora",   "Museo Quinquela",         19],
+  ];
+  const TANDAS = [
+    ["9:00 am","11:00 am","13:00 pm","15:00 pm"],
+    ["16:00 pm","17:00 pm","19:00 pm","20:00 pm"],
+    ["8:00 am","10:00 am","12:00 pm","14:00 pm"],
+  ];
+  const INVITADOS = ["Mariano Junio","Elena Barraza","Tomás Linari","Rocío Pampín",
+                     "Julián Ferrari","Celeste Ocampo","Darío Vilches","Malena Riestra",
+                     "Nahuel Sorrento","Paula Insaurralde"];
+  const DIAS = ["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+
+  let fecha = new Date(2026, 11, 7);   /* lunes 7 */
+  let tanda = 0;
+
+  /* mismo día y misma tanda -> los mismos horarios: la agenda no se reinventa sola */
+  function programa(){
+    let x = (fecha.getDate()*7919 + (fecha.getMonth()+1)*104729 + tanda*1299709) % 2147483647;
+    const sig = () => (x = (x*48271) % 2147483647) / 2147483647;
+    const base = (tanda === 0 && fecha.getDate() === 7 && fecha.getMonth() === 11);
+    const horas = base ? TANDAS[0] : TANDAS[tanda % TANDAS.length];
+    /* ningún invitado se repite dentro de un día */
+    const bolsa = INVITADOS.slice();
+    for (let i = bolsa.length - 1; i > 0; i--){
+      const j = Math.floor(sig()*(i+1));
+      [bolsa[i], bolsa[j]] = [bolsa[j], bolsa[i]];
+    }
+    let n = 0;
+    return BASE.map((f, i) => {
+      let donde = f[3];
+      if (!base){
+        if (f[2] === "calado")   donde = sig() < 0.5 ? "Casa Museo de la Ribera" : "Invitado_ " + bolsa[n++];
+      } else if (donde.startsWith("Invitado_")){
+        n++;
+      }
+      return {
+        hora: horas[Math.min(3, Math.floor(i/3))],
+        parada: f[1], clase: f[2], donde: donde,
+        cupos: base ? f[4] : 6 + Math.floor(sig()*18),
+        fija: i === 9,
+      };
+    });
+  }
+
+  let datos = [], elegida = -1, confirmada = -1;
+
+  function pintar(){
+    lista.innerHTML = "";
+    datos.forEach((f, i) => {
+      const li = document.createElement("li");
+      li.className = "franja" + (f.cupos <= 0 ? " lleno" : "") + (f.fija ? " fija" : "");
+      li.dataset.i = i;
+      li.innerHTML = '<span class="h"></span><span class="p ' + f.clase + '"></span>'
+                   + '<span class="d"></span><span class="c"></span>';
+      li.querySelector(".h").textContent = f.hora;
+      li.querySelector(".p").textContent = f.parada;
+      li.querySelector(".d").textContent = f.donde;
+      li.querySelector(".c").textContent = f.cupos <= 0 ? "completo" : f.cupos + " cupos";
+      lista.appendChild(li);
+    });
+    elegida = -1; confirmada = -1; aviso.textContent = ""; aviso.classList.remove("hecho");
+  }
+
+  function elegir(i){
+    const f = datos[i];
+    if (!f || f.cupos <= 0 || confirmada === i) return;
+    if (elegida === i){                       /* segundo toque: queda reservado */
+      f.cupos -= 1;
+      confirmada = i;
+      aviso.innerHTML = '<span class="punto">\u2022</span>';
+      aviso.append("Reserva confirmada · " + f.hora + " · " + f.parada);
+      aviso.classList.add("hecho");
+      lista.children[i].querySelector(".c").textContent = f.cupos + " cupos";
+      return;
+    }
+    [...lista.children].forEach(li => li.classList.remove("sel"));
+    lista.children[i].classList.add("sel");
+    elegida = i; confirmada = -1;
+    aviso.classList.remove("hecho");
+    aviso.innerHTML = '<span class="punto">\u2022</span>';
+    aviso.append("Tocá otra vez para confirmar la reserva");
+  }
+
+  function soltar(){
+    if (elegida < 0 || confirmada === elegida) return;
+    lista.children[elegida].classList.remove("sel");
+    elegida = -1;
+    if (!aviso.classList.contains("hecho")) aviso.textContent = "";
+  }
+
+  lista.addEventListener("click", e => {
+    const li = e.target.closest(".franja");
+    if (li) elegir(+li.dataset.i);
+  });
+  /* al salir de la fila el punto se va: hay que volver a tocarla.
+     En touch no: ahí el dedo "sale" al levantarlo y mataba el segundo toque. */
+  const conCursor = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  if (conCursor){
+  lista.addEventListener("pointerleave", e => {
+    const li = e.target.closest && e.target.closest(".franja");
+    if (li && +li.dataset.i === elegida) soltar();
+  }, true);
+  lista.addEventListener("pointerleave", soltar);
+  }
+
+  btnMas.addEventListener("click", () => {
+    tanda += 1;
+    btnMas.classList.add("tocado");
+    datos = programa(); pintar();
+  });
+
+  function moverDia(dias){
+    fecha = new Date(fecha.getTime() + dias*86400000);
+    tanda = 0;
+    btnMas.classList.remove("tocado");
+    txtDia.textContent = DIAS[fecha.getDay()] + " " + fecha.getDate() + ", " + fecha.getFullYear();
+    datos = programa(); pintar();
+  }
+  hoja.querySelector(".adelante").addEventListener("click", () => moverDia(1));
+  hoja.querySelector(".atras").addEventListener("click", () => moverDia(-1));
+
+  datos = programa(); pintar();
+})();
+
+/* ── las solapas de actividades ───────────────────────────────────── */
+(function(){
+  const hoja = document.getElementById("paseo-piezas");
+  if (!hoja) return;
+  const disparadores = [...hoja.querySelectorAll(".act[data-abre]")];
+  if (!disparadores.length) return;
+
+  let abierta = null;            /* la etiqueta que abrió */
+
+  /* la etiqueta gira y se para junto al canto de la solapa */
+  function parar(a, solapa){
+    /* offsetLeft/Top ignoran la transformación en curso: si midiéramos con
+       getBoundingClientRect, la solapa todavía está corrida y el destino sale mal */
+    const alto = hoja.clientHeight;
+    const an = a.offsetWidth, al = a.offsetHeight;
+    const cx = a.offsetLeft + an/2, cy = a.offsetTop + al/2;
+    /* girada 90°, la caja ocupa al × an: la paramos justo a la izquierda del canto */
+    const destX = solapa.offsetLeft - al/2 - alto*0.012;
+    const destY = alto*0.52;
+    a.style.transform = "translate(" + (destX-cx).toFixed(1) + "px," + (destY-cy).toFixed(1) + "px) rotate(90deg)";
+  }
+
+  function abrir(a){
+    const solapa = document.getElementById(a.dataset.abre);
+    if (!solapa) return;
+    abierta = a;
+    a.classList.add("parada");
+    hoja.classList.add("abierta");
+    solapa.classList.add("abierta");     /* sólo se abre la que se tocó */
+    parar(a, solapa);
+    dispatchEvent(new Event("resize"));   /* el campo de la solapa estaba oculto */
+  }
+
+  function cerrar(){
+    if (!abierta) return;
+    const solapa = document.getElementById(abierta.dataset.abre);
+    if (solapa) solapa.classList.remove("abierta");
+    abierta.style.transform = "";
+    abierta.classList.remove("parada");
+    abierta = null;
+    hoja.classList.remove("abierta");
+  }
+
+  disparadores.forEach(a => {
+    a.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); abierta === a ? cerrar() : abrir(a); });
+    a.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); abierta === a ? cerrar() : abrir(a); } });
+  });
+
+  /* se cierra al tocar afuera; adentro de la solapa no */
+  addEventListener("pointerdown", e => {
+    if (!abierta) return;
+    const solapa = document.getElementById(abierta.dataset.abre);
+    if (solapa && solapa.contains(e.target)) return;
+    if (abierta.contains(e.target)) return;
+    cerrar();
+  });
+  /* en teléfono la solapa es una hoja a pantalla completa: no hay "afuera" */
+  hoja.querySelectorAll(".solapa").forEach(sol => {
+    const volver = document.createElement("button");
+    volver.type = "button";
+    volver.className = "volver";
+    volver.textContent = "\u2190 Actividades";
+    volver.addEventListener("click", e => { e.stopPropagation(); cerrar(); });
+    sol.insertBefore(volver, sol.firstChild);
+  });
+
+  addEventListener("keydown", e => { if (e.key === "Escape") cerrar(); });
+  addEventListener("resize", () => {
+    if (!abierta) return;
+    parar(abierta, document.getElementById(abierta.dataset.abre));
+  });
+  addEventListener("hashchange", cerrar);
+})();
+
+/* ── el menú solo acompaña a la primera hoja ──────────────────────── */
+(function(){
+  const btn = document.getElementById("menu");
+  const nav = document.getElementById("menu-nav");
+  if (!btn || !nav) return;
+
+  let oculto = false, pendiente = false;
+  function revisar(){
+    pendiente = false;
+    const vh = innerHeight || document.documentElement.clientHeight;
+    const y = scrollY || document.documentElement.scrollTop || 0;
+    /* histéresis: no parpadea en el borde */
+    const limite = oculto ? vh*0.35 : vh*0.45;
+    const nuevo = y > limite;
+    if (nuevo === oculto) return;
+    oculto = nuevo;
+    document.documentElement.classList.toggle("sin-menu", oculto);
+    if (oculto && btn.getAttribute("aria-expanded") === "true"){
+      nav.classList.remove("abierto");
+      btn.setAttribute("aria-expanded", "false");
+    }
+  }
+  function activar(){ if (pendiente) return; pendiente = true; requestAnimationFrame(revisar); }
+  addEventListener("scroll", activar, { passive:true });
+  addEventListener("resize", activar);
+  addEventListener("hashchange", () => requestAnimationFrame(revisar));
+  revisar();
+})();
+
+/* ── el firulete se dibuja a medida que se baja ─────────────────────
+   El avance se mide contra el scroll que realmente existe, no contra una
+   proporción fija: así termina de dibujarse aunque la sección sea la última
+   de la página y aunque la página crezca o se acorte. */
+(function(){
+  const sec = document.getElementById("paseo");
+  const fir = sec && sec.querySelector(".firulete");
+  if (!fir) return;
+
+  function completo(){ fir.style.setProperty("--trazo", "109%"); }
+
+  if (location.hash === "#todo" || matchMedia("(prefers-reduced-motion: reduce)").matches){
+    completo(); return;
+  }
+
+  let pendiente = false;
+  function revisar(){
+    pendiente = false;
+    const vh = innerHeight || document.documentElement.clientHeight;
+    const tope = Math.max(0, (document.documentElement.scrollHeight || 0) - vh);
+    const y = scrollY || document.documentElement.scrollTop || 0;
+
+    /* la página entera entra en pantalla: no hay recorrido que seguir */
+    if (tope < 4){ completo(); return; }
+    /* fin del documento: el trazo nunca queda a medio dibujar */
+    if (y >= tope - 2){ completo(); return; }
+
+    const arriba = sec.getBoundingClientRect().top + y;   /* posición en el documento */
+    let desde = Math.max(0, arriba - vh*0.85);
+    let hasta = Math.min(tope, arriba + sec.offsetHeight - vh*0.60);
+    if (hasta - desde < 40){ desde = Math.max(0, Math.min(desde, tope - 40)); hasta = tope; }
+
+    let t = (y - desde) / (hasta - desde);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    fir.style.setProperty("--trazo", (t * 109).toFixed(1) + "%");
+  }
+  function activar(){ if (pendiente) return; pendiente = true; requestAnimationFrame(revisar); }
+  addEventListener("scroll", activar, { passive:true });
+  addEventListener("resize", activar);
+  revisar();
+})();
+
+/* la bajada entra cuando el logo terminó de aparecer */
+(function(){
+  const b = document.getElementById("bajada");
+  if (!b) return;
+  const mostrar = () => b.classList.add("vista");
+  const m = document.getElementById("marca-noray");
+  if (m && typeof IntersectionObserver === "function"){
+    const o = new IntersectionObserver(es => {
+      if (es.some(e => e.isIntersecting)){ mostrar(); o.disconnect(); }
+    });
+    o.observe(m);
+  }
+  setTimeout(mostrar, 2600);
+})();
+
+/* ════════════════════════════════════════════════════════════
+   SONDEO — el mismo dibujo, en piezas.
+   En reposo es idéntico al original: cada pieza dibuja su propio
+   recorte en su lugar exacto. Sólo se mueven las que caen bajo el
+   cursor, y vuelven solas con ease-out.
+   ════════════════════════════════════════════════════════════ */
+function rgb(hex){
+  const n = parseInt(hex.slice(1), 16);
+  return "vec3(" + ((n>>16&255)/255).toFixed(4) + ", "
+                 + ((n>>8 &255)/255).toFixed(4) + ", "
+                 + ((n    &255)/255).toFixed(4) + ")";
+}
+
+addEventListener("hashchange", () => {
+  requestAnimationFrame(() => (window.__remedir || []).forEach(f => f()));
+});
+
+function sondeo(cfg){
+  const cv = document.getElementById(cfg.lienzo);
+  const seccion = document.getElementById(cfg.seccion);
+  if (!cv || !seccion) return;
+
+  const RADIO  = 190;        /* alcance del cursor, px */
+  const VUELTA = 0.165;      /* ≈600 ms de regreso */
+  const SUAVE = cfg.suave || 1;        /* 1 = normal; menos = más sutil */
+  const AMP_MIN = 10*SUAVE, AMP_RANGO = 18*SUAVE;   /* 10 a 28 px */
+  const GIRO = 0.0873;       /* ±5° */
+
+  const img = new Image();    img.crossOrigin = "anonymous"; img.decoding = "async";
+  const duenio = new Image(); duenio.crossOrigin = "anonymous"; duenio.decoding = "async";
+
+  /* sin WebGL o sin las piezas: el dibujo entero, quieto */
+  function plano(){
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    function dibujar(){
+      const r = cv.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      cv.width = r.width*dpr; cv.height = r.height*dpr;
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,r.width,r.height);
+      const s = Math.max(r.width/img.width, r.height/img.height);
+      ctx.drawImage(img, 0, 0, img.width*s, img.height*s);
+      ctx.globalCompositeOperation = "source-in";
+      ctx.fillStyle = cfg.color || "#2b3b47";
+      ctx.fillRect(0,0,r.width,r.height);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    dibujar(); addEventListener("resize", dibujar);
+  }
+
+  Promise.all([
+    new Promise(res => { img.onload = () => res(true); img.onerror = () => res(false); img.src = cfg.ink; }),
+    fetch(cfg.piezas).then(r => r.ok ? r.json() : null).catch(() => null),
+    new Promise(res => { duenio.onload = () => res(true); duenio.onerror = () => res(false); duenio.src = cfg.duenio; })
+  ]).then(([ok, datos, okD]) => {
+    if (!ok){ cv.style.display = "none"; return; }
+    if (!datos || !okD){ plano(); return; }
+
+    const gl = cv.getContext("webgl", { alpha:true, antialias:true, premultipliedAlpha:true });
+    if (!gl){ plano(); return; }
+
+    const P = datos, n = Math.floor(P.length / 5);
+
+    const vs = `
+      attribute vec2 a_esq;
+      attribute vec4 a_rect;
+      attribute vec3 a_desp;
+      attribute float a_id;
+      uniform vec2 u_res;
+      uniform vec2 u_img;
+      uniform float u_s;
+      varying vec2 v_uv;
+      varying float v_id;
+      void main(){
+        v_id = a_id;
+        vec2 texpx = a_rect.xy + a_esq * a_rect.zw;
+        v_uv = texpx / u_img;
+        vec2 pos    = texpx * u_s;
+        vec2 centro = (a_rect.xy + a_rect.zw * 0.5) * u_s;
+        float c = cos(a_desp.z), s = sin(a_desp.z);
+        vec2 r = pos - centro;
+        pos = centro + vec2(r.x*c - r.y*s, r.x*s + r.y*c) + a_desp.xy;
+        vec2 clip = (pos / u_res) * 2.0 - 1.0;
+        gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+      }`;
+
+    const fs = `precision highp float;
+      uniform sampler2D u_tex;
+      uniform sampler2D u_duenio;
+      varying vec2 v_uv;
+      varying float v_id;
+      void main(){
+        vec4 d = texture2D(u_duenio, v_uv);
+        float id = floor(d.r*255.0 + 0.5) + floor(d.g*255.0 + 0.5)*256.0;
+        if (abs(id - v_id) > 0.5) discard;
+        float tinta = texture2D(u_tex, v_uv).r;
+        if (tinta < 0.004) discard;
+        gl_FragColor = vec4(TINTA * tinta, tinta);
+      }`.replace("TINTA", rgb(cfg.color || "#2b3b47"));
+
+    function compilar(tipo, src){
+      const sh = gl.createShader(tipo);
+      gl.shaderSource(sh, src); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+    let prog;
+    try{
+      prog = gl.createProgram();
+      gl.attachShader(prog, compilar(gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, compilar(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    }catch(e){ plano(); return; }
+    gl.useProgram(prog);
+
+    const V = n*6;
+    const ESQ = [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]];
+    const esq  = new Float32Array(V*2);
+    const ids  = new Float32Array(V);
+    const rect = new Float32Array(V*4);
+    const desp = new Float32Array(V*3);
+    const cx = new Float32Array(n), cy = new Float32Array(n);
+    const amp = new Float32Array(n), giro = new Float32Array(n);
+    const ox = new Float32Array(n), oy = new Float32Array(n), oa = new Float32Array(n);
+
+    for (let i = 0; i < n; i++){
+      const x = P[i*5], y = P[i*5+1], w = P[i*5+2], h = P[i*5+3], id = P[i*5+4];
+      cx[i] = x + w*0.5; cy[i] = y + h*0.5;
+      const r1 = ((i*2654435761) % 1000) / 1000;
+      const r2 = ((i*40503) % 997) / 997;
+      amp[i]  = AMP_MIN + r1*AMP_RANGO;
+      giro[i] = (r2 - 0.5) * 2 * GIRO;
+      for (let k = 0; k < 6; k++){
+        const v = i*6 + k;
+        esq[v*2] = ESQ[k][0]; esq[v*2+1] = ESQ[k][1];
+        ids[v] = id;
+        rect[v*4] = x; rect[v*4+1] = y; rect[v*4+2] = w; rect[v*4+3] = h;
+      }
+    }
+
+    function buffer(nombre, datos, tam, uso){
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, datos, uso || gl.STATIC_DRAW);
+      const l = gl.getAttribLocation(prog, nombre);
+      gl.enableVertexAttribArray(l);
+      gl.vertexAttribPointer(l, tam, gl.FLOAT, false, 0, 0);
+      return b;
+    }
+    buffer("a_esq", esq, 2);
+    buffer("a_id", ids, 1);
+    buffer("a_rect", rect, 4);
+    const bufDesp = buffer("a_desp", desp, 3, gl.DYNAMIC_DRAW);
+
+    function textura(unidad, imagen, filtro){
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unidad);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filtro);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filtro);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imagen);
+      return t;
+    }
+    try{
+      textura(0, img, gl.LINEAR);
+      textura(1, duenio, gl.NEAREST);
+    }catch(e){ plano(); return; }
+    gl.uniform1i(gl.getUniformLocation(prog, "u_tex"), 0);
+    gl.uniform1i(gl.getUniformLocation(prog, "u_duenio"), 1);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    const uRes = gl.getUniformLocation(prog, "u_res");
+    const uImg = gl.getUniformLocation(prog, "u_img");
+    const uS   = gl.getUniformLocation(prog, "u_s");
+    gl.uniform2f(uImg, img.width, img.height);
+
+    let W = 0, H = 0, S = 1;
+    function medir(){
+      const r = cv.getBoundingClientRect();
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
+      cv.width = W*dpr; cv.height = H*dpr;
+      gl.viewport(0, 0, cv.width, cv.height);
+      gl.uniform2f(uRes, W, H);
+      S = Math.max(W/img.width, H/img.height);
+      gl.uniform1f(uS, S);
+    }
+    function pintar(){
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufDesp);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, desp);
+      gl.clearColor(0,0,0,0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, V);
+    }
+
+    const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    medir();
+    addEventListener("resize", () => { medir(); pintar(); });
+    /* las páginas nacen ocultas: al aparecer hay que volver a medir */
+    (window.__remedir = window.__remedir || []).push(() => {
+      const r = cv.getBoundingClientRect();
+      if (r.width > 1 && Math.abs(r.width - W) > 1){ medir(); pintar(); }
+    });
+    if (window.ResizeObserver){
+      let aW = 0, aH = 0;
+      new ResizeObserver(() => {
+        const r = cv.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        if (Math.abs(r.width - aW) < 1 && Math.abs(r.height - aH) < 1) return;
+        aW = r.width; aH = r.height;
+        medir(); pintar();
+      }).observe(cv);
+    }
+    if (sinMovimiento){ pintar(); return; }
+
+    let mx = -9999, my = -9999, dentro = false, corriendo = false, last = 0;
+
+    function cuadro(now){
+      const dt = Math.min((now - last)/1000, 0.05); last = now;
+      const k = 1 - Math.exp(-dt / VUELTA);
+      let vivo = false;
+      for (let i = 0; i < n; i++){
+        let tx = 0, ty = 0, ta = 0;
+        if (dentro){
+          const dx = cx[i]*S - mx, dy = cy[i]*S - my;
+          const d2 = dx*dx + dy*dy;
+          if (d2 < RADIO*RADIO){
+            const d = Math.sqrt(d2) || 0.001;
+            const f = 1 - d/RADIO;
+            const e = f * Math.sqrt(f);          /* alcance más amplio que f² */
+            tx = (dx/d) * amp[i] * e + (-dy/d) * amp[i] * e * 0.3;
+            ty = (dy/d) * amp[i] * e + ( dx/d) * amp[i] * e * 0.3;
+            ta = giro[i] * e;
+          }
+        }
+        const nx = ox[i] + (tx - ox[i])*k;
+        const ny = oy[i] + (ty - oy[i])*k;
+        const na = oa[i] + (ta - oa[i])*k;
+        ox[i] = nx; oy[i] = ny; oa[i] = na;
+        if (!vivo && (Math.abs(nx) > 0.02 || Math.abs(ny) > 0.02 || Math.abs(na) > 0.00004)) vivo = true;
+        const base = i*18;
+        for (let k2 = 0; k2 < 6; k2++){
+          const o = base + k2*3;
+          desp[o] = nx; desp[o+1] = ny; desp[o+2] = na;
+        }
+      }
+      pintar();
+      if (vivo || dentro) requestAnimationFrame(cuadro);
+      else corriendo = false;
+    }
+    function arrancar(){
+      if (corriendo) return;
+      corriendo = true; last = performance.now();
+      requestAnimationFrame(cuadro);
+    }
+
+    seccion.addEventListener("pointermove", e => {
+      const r = cv.getBoundingClientRect();
+      mx = e.clientX - r.left; my = e.clientY - r.top;
+      dentro = true; arrancar();
+    }, { passive:true });
+    seccion.addEventListener("pointerleave", () => { dentro = false; arrancar(); }, { passive:true });
+
+    pintar();
+  });
+}
+
+sondeo({ lienzo:"ascii",  seccion:"portada", ink:"ink.webp",  duenio:"duenio.webp",  piezas:"piezas.json" });
+sondeo({ lienzo:"ascii2", seccion:"que-es",  ink:"ink2.webp", duenio:"duenio2.webp", piezas:"piezas2.json" });
+sondeo({ lienzo:"ascii3", seccion:"paseo",  ink:"ink3.webp", duenio:"duenio3.webp", piezas:"piezas3.json", color:"#e68b68" });
+sondeo({ lienzo:"ascii4", seccion:"que-es", ink:"ink4.webp", duenio:"duenio4.webp", piezas:"piezas4.json", color:"#e68b68" });
+sondeo({ lienzo:"ascii5", seccion:"paseo-piezas", ink:"ink6.webp", duenio:"duenio6.webp", piezas:"piezas6.json", color:"#2b3b47" });
+sondeo({ lienzo:"ascii6", seccion:"agenda", ink:"peces_ink.webp", duenio:"peces_duenio.webp", piezas:"peces_piezas.json", color:"#799bb1", suave:1.15 });
+
+/* ════════════════════════════════════════════════════════════
+   CURSOR — un punto, sin halo ni estela
+   ════════════════════════════════════════════════════════════ */
+(function(){
+  const el = document.getElementById("cursor");
+  if (!el || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  let x = 0, y = 0, pendiente = false;
+  addEventListener("pointermove", e => {
+    x = e.clientX; y = e.clientY;
+    if (!pendiente){
+      pendiente = true;
+      requestAnimationFrame(() => {
+        el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        pendiente = false;
+      });
+    }
+  }, { passive:true });
+})();
+</script>
+</body>
+</html>
